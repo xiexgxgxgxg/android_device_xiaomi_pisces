@@ -154,7 +154,8 @@ PRODUCT_PACKAGES += \
 
 PRODUCT_PACKAGES += \
     android.hardware.graphics.composer@2.1-service \
-    libshim_atomic
+    libshim_atomic \
+    libnvcpl_pisces
 
 PRODUCT_PACKAGES += \
     android.hardware.keymaster@4.0-service \

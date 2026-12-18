@@ -32,10 +32,11 @@ Active development branch: `lineage-18.1` (Android 11).
 Use a LineageOS 18.1 checkout with the four lineage-18.1 repositories at
 device/xiaomi/pisces, hardware/nvidia, kernel/xiaomi/pisces and vendor/xiaomi/pisces.
 Avoid including other devices that unconditionally define the same HALs.
-From the source root, apply the device-scoped policy patch once and build.
+From the source root, apply both compatibility patches once and build.
 
 ```sh
 git -C system/sepolicy apply "$PWD/device/xiaomi/pisces/patches-18.1/system-sepolicy.patch"
+git -C frameworks/native apply "$PWD/device/xiaomi/pisces/patches-18.1/frameworks-native.patch"
 source build/envsetup.sh
 lunch lineage_pisces-eng
 m bacon
