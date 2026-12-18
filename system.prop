@@ -45,8 +45,8 @@ ussrd.enabled=0
 # wait time before close audio stream
 ro.audio.flinger_standbytime_ms=100
 
-# System prop to select audio resampler quality
-af.resampler.quality=3
+# Let AudioFlinger choose a resampler compatible with the active PCM format.
+af.resampler.quality=0
 
 # button jack mode and switch
 persist.sys.button_jack_profile=volume
@@ -92,3 +92,7 @@ persist.audio.dirac.speaker=true
 
 # EGL/GLES driver tag (loads /system/lib/egl/libEGL_tegra.so)
 ro.hardware.egl=tegra
+
+# Use NVIDIA HWUI by default. Set true at runtime to diagnose a broken GLES context.
+debug.pisces.software_ui=false
+debug.sf.nobootanimation=1

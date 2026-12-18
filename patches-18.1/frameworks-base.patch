@@ -1,0 +1,50 @@
+diff --git a/core/java/android/view/ViewRootImpl.java b/core/java/android/view/ViewRootImpl.java
+index 18e9ef0e4d0..9a127837e3e 100644
+--- a/core/java/android/view/ViewRootImpl.java
++++ b/core/java/android/view/ViewRootImpl.java
+@@ -1299,6 +1299,12 @@ public final class ViewRootImpl implements ViewParent,
+         mAttachInfo.mHardwareAccelerated = false;
+         mAttachInfo.mHardwareAccelerationRequested = false;
+ 
++        // Tegra 4 can deadlock in the legacy gralloc render lock on Android 11.
++        if ("pisces".equals(android.os.Build.DEVICE)
++                && SystemProperties.getBoolean("debug.pisces.software_ui", true)) {
++            return;
++        }
++
+         // Don't enable hardware acceleration when the application is in compatibility mode
+         if (mTranslator != null) return;
+ 
+diff --git a/packages/SystemUI/src/com/android/systemui/BatteryMeterView.java b/packages/SystemUI/src/com/android/systemui/BatteryMeterView.java
+index e5838f0c08f..c3bcd1307a5 100644
+--- a/packages/SystemUI/src/com/android/systemui/BatteryMeterView.java
++++ b/packages/SystemUI/src/com/android/systemui/BatteryMeterView.java
+@@ -390,7 +390,13 @@ public class BatteryMeterView extends LinearLayout implements
+ 
+         if (mBatteryPercentView != null) {
+             if (mShowPercentMode == MODE_ESTIMATE && !mCharging) {
++                final TextView percentView = mBatteryPercentView;
+                 mBatteryController.getEstimatedTimeRemainingString((String estimate) -> {
++                    // The estimate can arrive after the percentage view was removed or replaced.
++                    if (mBatteryPercentView != percentView || mShowPercentMode != MODE_ESTIMATE
++                            || mCharging || mBatteryStateUnknown) {
++                        return;
++                    }
+                     if (estimate != null) {
+                         mBatteryPercentView.setText(estimate);
+                         setContentDescription(getContext().getString(
+diff --git a/services/core/java/com/android/server/display/DisplayPowerController.java b/services/core/java/com/android/server/display/DisplayPowerController.java
+index f77f0e302aa..74bf065c832 100644
+--- a/services/core/java/com/android/server/display/DisplayPowerController.java
++++ b/services/core/java/com/android/server/display/DisplayPowerController.java
+@@ -533,7 +533,9 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
+             }
+         }
+ 
+-        mColorFadeEnabled = !ActivityManager.isLowRamDeviceStatic();
++        // The legacy EGL driver cannot import the transition screenshot.
++        mColorFadeEnabled = !ActivityManager.isLowRamDeviceStatic()
++                && !"pisces".equals(android.os.Build.DEVICE);
+         mColorFadeFadesConfig = resources.getBoolean(
+                 com.android.internal.R.bool.config_animateScreenLights);
+ 
