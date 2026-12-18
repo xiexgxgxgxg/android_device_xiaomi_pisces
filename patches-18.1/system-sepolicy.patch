@@ -1,3 +1,16 @@
+diff --git a/compat.mk b/compat.mk
+index 5e6dc4191..174f1aebf 100644
+--- a/compat.mk
++++ b/compat.mk
+@@ -41,7 +41,7 @@ endif
+ $(LOCAL_BUILT_MODULE): PRIVATE_CIL_FILES := $(all_cil_files)
+ $(LOCAL_BUILT_MODULE): $(HOST_OUT_EXECUTABLES)/secilc $(HOST_OUT_EXECUTABLES)/sepolicy-analyze $(all_cil_files)
+ 	@mkdir -p $(dir $@)
+-	$(hide) $< -m -N -M true -G -c $(POLICYVERS) $(PRIVATE_CIL_FILES) -o $@ -f /dev/null
++	$(hide) $< -m -N -M true -G -c $(if $(filter pisces,$(TARGET_DEVICE)),30,$(POLICYVERS)) $(PRIVATE_CIL_FILES) -o $@ -f /dev/null
+ 
+ all_cil_files :=
+ version :=
 diff --git a/definitions.mk b/definitions.mk
 index 2ecdbdc5f..03d064ded 100644
 --- a/definitions.mk
