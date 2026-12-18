@@ -27,7 +27,7 @@ on init
 
 # fild loads fdl1.bin/modem_zip.bin into the modem over SPI and keeps the
 # modem alive; without it RIL_Init cannot open a channel and rild gives up.
-service fil-daemon /system/bin/fild
+service fil-daemon /vendor/bin/fild
     class core
     # Keep the daemon on user radio: running it as root would need
     # CAP_DAC_OVERRIDE for the radio-owned /dev/ts0710mux* nodes, which the
@@ -35,6 +35,10 @@ service fil-daemon /system/bin/fild
     user radio
     group radio system
     disabled
+
+on post-fs-data
+    mkdir /data/fild 0770 radio radio
+    restorecon_recursive /data/fild
 
 on boot
     # The stock rc does not touch reset here; fild powers the modem with

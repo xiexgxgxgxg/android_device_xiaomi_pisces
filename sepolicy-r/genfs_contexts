@@ -7,3 +7,14 @@ genfscon sysfs /devices/soc0/soc_id u:object_r:sysfs_pisces_gpu_info:s0
 genfscon sysfs /devices/soc0/revision u:object_r:sysfs_pisces_gpu_info:s0
 genfscon sysfs /devices/platform/tegra11-i2c.0/i2c-0/0-0036/power_supply u:object_r:sysfs_batteryinfo:s0
 genfscon sysfs /devices/platform/tegra11-i2c.4/i2c-4/4-0066/max77665-charger/power_supply u:object_r:sysfs_batteryinfo:s0
+genfscon sysfs /devices/platform/bluedroid_pm.0/rfkill/rfkill0/state u:object_r:sysfs_bluetooth_writable:s0
+genfscon sysfs /module/bcmdhd/parameters/firmware_path u:object_r:sysfs_pisces_wifi_fw:s0
+genfscon sysfs /devices/platform/tegra11-spi.0/spi_master/spi0/spi0.0/pwr_onoff u:object_r:sysfs_pisces_modem:s0
+genfscon sysfs /devices/platform/tegra11-spi.0/spi_master/spi0/spi0.0/reset u:object_r:sysfs_pisces_modem:s0
+genfscon sysfs /devices/platform/tegra11-spi.0/spi_master/spi0/spi0.0/state u:object_r:sysfs_pisces_modem:s0
+genfscon sysfs /devices/platform/tegra11-spi.0/spi_master/spi0/spi0.0/assert u:object_r:sysfs_pisces_modem:s0
+genfscon sysfs /devices/platform/tegra11-spi.0/spi_master/spi0/spi0.0/usb_switch u:object_r:sysfs_pisces_modem:s0
+genfscon sysfs /devices/platform/tegra11-i2c.0/i2c-0/0-003e/reset u:object_r:sysfs_pisces_es325:s0
+genfscon sysfs /devices/platform/tegra11-i2c.0/i2c-0/0-003e/sleep u:object_r:sysfs_pisces_es325:s0
+genfscon sysfs /devices/platform/tegra11-i2c.0/i2c-0/0-003e/txhex u:object_r:sysfs_pisces_es325:s0
+genfscon sysfs /devices/platform/host1x/tegradc.0/mode u:object_r:sysfs_pisces_gpu_info:s0

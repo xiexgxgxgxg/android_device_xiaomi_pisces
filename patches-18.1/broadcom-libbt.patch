@@ -1,0 +1,27 @@
+diff --git a/src/hardware.c b/src/hardware.c
+index b57f988..d2c7eec 100644
+--- a/src/hardware.c
++++ b/src/hardware.c
+@@ -847,7 +847,11 @@ void hw_config_cback(void *p_mem)
+ 
+                 if (is_proceeding == FALSE)
+                 {
++#if (USE_CONTROLLER_BDADDR == TRUE)
++                    is_proceeding = hw_config_read_bdaddr(p_buf);
++#else
+                     is_proceeding = hw_config_set_bdaddr(p_buf);
++#endif
+                 }
+                 break;
+ 
+@@ -998,6 +1002,10 @@ void hw_config_cback(void *p_mem)
+ 
+                 if (memcmp(p_tmp, null_bdaddr, BD_ADDR_LEN) == 0)
+                 {
++                    if (memcmp(vnd_local_bd_addr, null_bdaddr, BD_ADDR_LEN) == 0) {
++                        ALOGE("Neither controller nor host supplied a Bluetooth address");
++                        break;
++                    }
+                     // Controller does not have a valid OTP BDADDR!
+                     // Set the BTIF initial BDADDR instead.
+                     if ((is_proceeding = hw_config_set_bdaddr(p_buf)) == TRUE)

@@ -70,9 +70,9 @@ PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/ramdisk/ueventd.pisces.rc:root/ueventd.pisces.rc
 
 PRODUCT_COPY_FILES += \
-    $(LOCAL_PATH)/bin/fild:system/bin/fild \
+    $(LOCAL_PATH)/bin/fild:system/vendor/bin/fild \
     $(LOCAL_PATH)/bin/fdl:system/bin/fdl \
-    $(LOCAL_PATH)/bin/vpcmd:system/bin/vpcmd \
+    $(LOCAL_PATH)/bin/vpcmd:system/vendor/bin/vpcmd \
     $(LOCAL_PATH)/default-permissions/pisces-bluetooth.xml:system/etc/default-permissions/pisces-bluetooth.xml
 
 PRODUCT_PACKAGES += \
@@ -202,13 +202,22 @@ PRODUCT_PACKAGES += \
     android.hardware.camera.provider@2.4-service \
     libyuv \
     libpisces_camshim \
+    libpisces_beauty_disabled \
     libpisces_rilshim
 
 PRODUCT_PACKAGES += \
     Snap
 
 PRODUCT_COPY_FILES += \
-    vendor/xiaomi/pisces/proprietary/lib/hw/camera.tegra.so:system/vendor/lib/hw/camera.vendor.tegra.so
+    vendor/xiaomi/pisces/proprietary/lib/hw/camera.pisces-compat.so:system/vendor/lib/hw/camera.vendor.tegra.so
 
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/privapp-permissions-bluetooth.xml:system/etc/permissions/privapp-permissions-pisces-bluetooth.xml
+
+PRODUCT_PACKAGES += NfcNci Tag android.hardware.nfc@1.0-service android.hardware.nfc@1.0-impl nfc_nci.bcm2079x.default
+PRODUCT_COPY_FILES += frameworks/native/data/etc/android.hardware.nfc.xml:system/etc/permissions/android.hardware.nfc.xml
+
+# NVIDIA OMX bridge from the stock image. Keep the platform OMX service and
+# its normal SELinux domain. This device uses the non-Treble linker layout.
+PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/omx-system/lib/libstagefrighthw.so:system/lib/libstagefrighthw.so

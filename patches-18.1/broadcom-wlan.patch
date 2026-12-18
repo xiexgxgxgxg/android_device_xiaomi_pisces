@@ -1,0 +1,94 @@
+diff --git a/bcmdhd/wifi_hal/Android.mk b/bcmdhd/wifi_hal/Android.mk
+index 5763789..c26998b 100755
+--- a/bcmdhd/wifi_hal/Android.mk
++++ b/bcmdhd/wifi_hal/Android.mk
+@@ -52,6 +52,9 @@ LOCAL_SRC_FILES := \
+ 	wifi_logger.cpp \
+ 	wifi_offload.cpp
+ 
++ifeq ($(TARGET_DEVICE),pisces)
++LOCAL_CFLAGS += -DPISCES_LEGACY_NL80211
++endif
+ LOCAL_MODULE := libwifi-hal-bcm
+ LOCAL_PROPRIETARY_MODULE := true
+ 
+diff --git a/bcmdhd/wifi_hal/wifi_hal.cpp b/bcmdhd/wifi_hal/wifi_hal.cpp
+index 258725c..309a2af 100755
+--- a/bcmdhd/wifi_hal/wifi_hal.cpp
++++ b/bcmdhd/wifi_hal/wifi_hal.cpp
+@@ -276,6 +276,7 @@ wifi_error wifi_pre_initialize(void)
+     if (socketpair(AF_UNIX, SOCK_STREAM, 0, halInfo->cleanup_socks) == -1) {
+         ALOGE("Could not create cleanup sockets");
+         free(halInfo);
++        halInfo = NULL;
+         return WIFI_ERROR_UNKNOWN;
+     }
+ 
+@@ -283,6 +284,7 @@ wifi_error wifi_pre_initialize(void)
+     if (cmd_sock == NULL) {
+         ALOGE("Could not create handle");
+         free(halInfo);
++        halInfo = NULL;
+         return WIFI_ERROR_UNKNOWN;
+     }
+ 
+@@ -298,6 +300,7 @@ wifi_error wifi_pre_initialize(void)
+         ALOGE("Could not create handle");
+         nl_socket_free(cmd_sock);
+         free(halInfo);
++        halInfo = NULL;
+         return WIFI_ERROR_UNKNOWN;
+     }
+ 
+@@ -315,6 +318,7 @@ wifi_error wifi_pre_initialize(void)
+         nl_socket_free(cmd_sock);
+         nl_socket_free(event_sock);
+         free(halInfo);
++        halInfo = NULL;
+         return WIFI_ERROR_UNKNOWN;
+     }
+ 
+@@ -341,6 +345,7 @@ wifi_error wifi_pre_initialize(void)
+         nl_socket_free(cmd_sock);
+         nl_socket_free(event_sock);
+         free(halInfo);
++        halInfo = NULL;
+         return WIFI_ERROR_UNKNOWN;
+     }
+ 
+@@ -355,18 +360,23 @@ wifi_error wifi_pre_initialize(void)
+         nl_socket_free(event_sock);
+         pthread_mutex_destroy(&halInfo->cb_lock);
+         free(halInfo);
++        halInfo = NULL;
+         return WIFI_ERROR_NOT_AVAILABLE;
+     }
+ 
+     if ((wifi_add_membership(handle, "scan") < 0) ||
+             (wifi_add_membership(handle, "mlme")  < 0) ||
+-            (wifi_add_membership(handle, "regulatory") < 0) ||
+-            (wifi_add_membership(handle, "vendor") < 0)) {
++            (wifi_add_membership(handle, "regulatory") < 0)
++#ifndef PISCES_LEGACY_NL80211
++            || (wifi_add_membership(handle, "vendor") < 0)
++#endif
++            ) {
+         ALOGE("Add membership failed");
+         nl_socket_free(cmd_sock);
+         nl_socket_free(event_sock);
+         pthread_mutex_destroy(&halInfo->cb_lock);
+         free(halInfo);
++        halInfo = NULL;
+         return WIFI_ERROR_NOT_AVAILABLE;
+     }
+ 
+@@ -442,8 +452,7 @@ wifi_error wifi_wait_for_driver_ready(void)
+     do {
+         if ((fd = fopen("/sys/class/net/wlan0", "r")) != NULL) {
+             fclose(fd);
+-            wifi_pre_initialize();
+-            return WIFI_SUCCESS;
++            return halInfo ? WIFI_SUCCESS : wifi_pre_initialize();
+         }
+         usleep(POLL_DRIVER_DURATION_US);
+     } while(--count > 0);

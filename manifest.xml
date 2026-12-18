@@ -46,6 +46,7 @@
         <interface>
             <name>ICameraProvider</name>
             <instance>legacy/0</instance>
+            <instance>legacy/1</instance>
         </interface>
     </hal>
     <hal format="hidl">
@@ -99,5 +100,10 @@
         <name>android.hardware.power</name>
         <transport>hwbinder</transport>
         <fqname>@1.0::IPower/default</fqname>
+    </hal>
+    <hal format="hidl">
+        <name>android.hardware.nfc</name>
+        <transport>hwbinder</transport>
+        <fqname>@1.0::INfc/default</fqname>
     </hal>
 </manifest>

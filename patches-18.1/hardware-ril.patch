@@ -1,0 +1,105 @@
+diff --git a/libril/ril.cpp b/libril/ril.cpp
+index b9aeb29..838c35a 100644
+--- a/libril/ril.cpp
++++ b/libril/ril.cpp
+@@ -648,8 +648,15 @@ RIL_onRequestComplete(RIL_Token t, RIL_Errno e, void *response, size_t responsel
+         int rwlockRet = pthread_rwlock_rdlock(radioServiceRwlockPtr);
+         assert(rwlockRet == 0);
+ 
+-        ret = pRI->pCI->responseFunction((int) socket_id,
+-                responseType, pRI->token, e, response, responselen);
++        if (pRI->pCI->requestNumber == RIL_REQUEST_GET_IMEI) {
++            // Return only the real modem response. Never synthesize an identifier.
++            char *identity[] = {static_cast<char *>(response), nullptr, nullptr, nullptr};
++            ret = radio::getDeviceIdentityResponse((int) socket_id, responseType, pRI->token,
++                    e, response ? identity : nullptr, response ? sizeof(identity) : 0);
++        } else {
++            ret = pRI->pCI->responseFunction((int) socket_id,
++                    responseType, pRI->token, e, response, responselen);
++        }
+ 
+         rwlockRet = pthread_rwlock_unlock(radioServiceRwlockPtr);
+         assert(rwlockRet == 0);
+diff --git a/libril/ril_service.cpp b/libril/ril_service.cpp
+index 466d141..e0def18 100755
+--- a/libril/ril_service.cpp
++++ b/libril/ril_service.cpp
+@@ -16,6 +16,7 @@
+ 
+ #define LOG_TAG "RILC"
+ 
++#include <cutils/properties.h>
+ #include <android/hardware/radio/1.1/IRadio.h>
+ #include <android/hardware/radio/1.1/IRadioResponse.h>
+ #include <android/hardware/radio/1.1/IRadioIndication.h>
+@@ -1933,7 +1934,11 @@ Return<void> RadioImpl::getDeviceIdentity(int32_t serial) {
+ #if VDBG
+     RLOGD("getDeviceIdentity: serial %d", serial);
+ #endif
+-    dispatchVoid(serial, mSlotId, RIL_REQUEST_DEVICE_IDENTITY);
++    // The single-SIM GSM modem implements the older single-string request.
++    char board[PROPERTY_VALUE_MAX];
++    property_get("ro.hardware", board, "");
++    dispatchVoid(serial, mSlotId, !strcmp(board, "pisces") ?
++            RIL_REQUEST_GET_IMEI : RIL_REQUEST_DEVICE_IDENTITY);
+     return Void();
+ }
+ 
+@@ -3039,8 +3044,35 @@ int radio::getIccCardStatusResponse(int slotId,
+         RadioResponseInfo responseInfo = {};
+         populateResponseInfo(responseInfo, serial, responseType, e);
+         CardStatus cardStatus = {CardState::ABSENT, PinState::UNKNOWN, -1, -1, -1, {}};
++        RIL_CardStatus_v6 converted = {};
++        char board[PROPERTY_VALUE_MAX];
++        property_get("ro.hardware", board, "");
++        if (!strcmp(board, "pisces") && response != nullptr && e == RIL_E_SUCCESS) {
++            if (responseLen == sizeof(RIL_CardStatus_v5)) {
++                const auto* old = static_cast<const RIL_CardStatus_v5*>(response);
++                converted.card_state = old->card_state;
++                converted.universal_pin_state = old->universal_pin_state;
++                converted.gsm_umts_subscription_app_index = old->gsm_umts_subscription_app_index;
++                converted.cdma_subscription_app_index = -1;
++                converted.ims_subscription_app_index = -1;
++                converted.num_applications = old->num_applications;
++                memcpy(converted.applications, old->applications, sizeof(converted.applications));
++            } else if (responseLen == sizeof(converted)) {
++                converted = *static_cast<const RIL_CardStatus_v6*>(response);
++                converted.cdma_subscription_app_index = -1;
++                converted.ims_subscription_app_index = -1;
++            } else {
++                RLOGE("Unexpected pisces SIM status length: %zu", responseLen);
++            }
++            if (responseLen == sizeof(converted) || responseLen == sizeof(RIL_CardStatus_v5)) {
++                if (converted.num_applications == 0) converted.gsm_umts_subscription_app_index = -1;
++                response = &converted;
++                responseLen = sizeof(converted);
++            }
++        }
+         RIL_CardStatus_v6 *p_cur = ((RIL_CardStatus_v6 *) response);
+         if (response == NULL || responseLen != sizeof(RIL_CardStatus_v6)
++                || p_cur->num_applications < 0 || p_cur->num_applications > RIL_CARD_MAX_APPS
+                 || p_cur->gsm_umts_subscription_app_index >= p_cur->num_applications
+                 || p_cur->cdma_subscription_app_index >= p_cur->num_applications
+                 || p_cur->ims_subscription_app_index >= p_cur->num_applications) {
+diff --git a/rild/rild.c b/rild/rild.c
+index 1473d1a..42fefde 100644
+--- a/rild/rild.c
++++ b/rild/rild.c
+@@ -211,9 +211,14 @@ int main(int argc, char **argv) {
+         argc = make_argv(args, rilArgv);
+     }
+ 
+-    rilArgv[argc++] = "-c";
+-    rilArgv[argc++] = (char*)clientId;
+-    RLOGD("RIL_Init argc = %d clientId = %s", argc, rilArgv[argc-1]);
++    // The single-SIM Spreadtrum RIL rejects the multi-SIM client flag.
++    char hardware[PROPERTY_VALUE_MAX];
++    property_get("ro.hardware", hardware, "");
++    if (strcmp(hardware, "pisces") != 0) {
++        rilArgv[argc++] = "-c";
++        rilArgv[argc++] = (char*)clientId;
++    }
++    RLOGD("RIL_Init argc = %d clientId = %s", argc, clientId);
+ 
+     // Make sure there's a reasonable argv[0]
+     rilArgv[0] = argv[0];

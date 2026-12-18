@@ -1,0 +1,88 @@
+diff --git a/services/camera/libcameraservice/CameraFlashlight.cpp b/services/camera/libcameraservice/CameraFlashlight.cpp
+index e629cdd798..787fc98bce 100644
+--- a/services/camera/libcameraservice/CameraFlashlight.cpp
++++ b/services/camera/libcameraservice/CameraFlashlight.cpp
+@@ -141,6 +141,10 @@ status_t CameraFlashlight::findFlashUnits() {
+             continue;
+         }
+ 
++        if (property_get_bool("ro.camera.pisces.fixed_flash", false)) {
++            mHasFlashlightMap.add(id, mProviderManager->hasFlashUnit(id.string()));
++            continue;
++        }
+         bool hasFlash = false;
+         res = createFlashlightControl(id);
+         if (res) {
+diff --git a/services/camera/libcameraservice/CameraService.cpp b/services/camera/libcameraservice/CameraService.cpp
+index c08810f52a..4545a0bd1c 100644
+--- a/services/camera/libcameraservice/CameraService.cpp
++++ b/services/camera/libcameraservice/CameraService.cpp
+@@ -1014,6 +1014,18 @@ Status CameraService::getLegacyParametersLazy(int cameraId,
+             return STATUS_ERROR_FMT(ERROR_ILLEGAL_ARGUMENT,
+                     "Invalid camera ID: %s", id.string());
+         }
++        // The Tegra HAL1 provider exits after each close. A metadata-only
++        // open would remove this camera while its characteristics are queried.
++        // Use the two sensors' cold-open defaults captured on pisces instead.
++        if (property_get_bool("ro.camera.pisces.fixed_flash", false)
++                && (cameraId == 0 || cameraId == 1)) {
++            static const char* const defaults[] = {
++                "antibanding=auto;antibanding-values=off,auto,50hz,60hz;auto-exposure-lock=false;auto-exposure-lock-supported=true;auto-exposure-lock-values=false,true;auto-whitebalance-lock=false;auto-whitebalance-lock-supported=true;auto-whitebalance-lock-values=false,true;effect=none;effect-values=mono,negative,none,posterize,sepia,aqua,solarize,nv-vivid,nv-emboss;exposure-compensation-step=0.1;flash-mode=off;flash-mode-values=off,on,auto,torch,red-eye;focal-length=3.510;focus-areas=(0,0,0,0,0);focus-distances=0.95,1.9,Infinity;focus-mode=auto;focus-mode-values=auto,infinity,macro,fixed,continuous-video,continuous-picture;horizontal-view-angle=60.400;jpeg-quality=95;jpeg-thumbnail-height=240;jpeg-thumbnail-quality=90;jpeg-thumbnail-size-values=0x0,320x240,240x320,400x224,224x400;jpeg-thumbnail-width=320;max-exposure-compensation=20;max-num-detected-faces-hw=10;max-num-focus-areas=1;max-num-metering-areas=4;max-zoom=12;metering-areas=(0,0,0,0,0);min-exposure-compensation=-20;nv-awb-cct-range=2000,20000;nv-awb-cct-range-values=(2000,20000);picture-format=jpeg;picture-format-values=jpeg,jfif,exif,yuv420p,yuv420sp;picture-size=2592x1944;picture-size-values=320x240,480x480,640x480,640x368,800x600,960x720,1024x768,1280x720,1280x752,1280x960,1440x1080,1600x1200,1836x1080,1920x1080,2048x1152,2048x1360,2048x1536,2592x1456,2592x1520,2592x1920,2592x1944,2592x1952,3264x1840,3264x2448,4096x3072,4208x2368,4208x3120;preferred-preview-size-for-video=1024x768;preview-format=yuv420sp;preview-format-values=yuv420p,yuv420sp;preview-fps-range=1000,120000;preview-fps-range-values=(1000,120000);preview-frame-rate=30;preview-frame-rate-values=5,8,10,15,20,24,25,30;preview-size=960x720;preview-size-values=176x144,320x240,352x288,480x480,640x480,704x576,720x408,720x480,720x576,768x432,800x448,960x720,1024x576,1024x768;recording-hint=false;recording-hint-values=false,true;rotation=0;rotation-values=0,90,180,270;scene-mode=auto;scene-mode-values=auto,action,portrait,landscape,beach,fireworks,night,night-portrait,snow,sports,steadyphoto,sunset,theatre,barcode,hdr,hdr;smooth-zoom-supported=true;vertical-view-angle=60.400;video-frame-format=yuv420p;video-frame-format-values=yuv420p;video-size=1280x720;video-size-values=176x144,320x240,352x288,640x480,704x576,720x480,720x576,768x432,960x540,1280x720,1920x1080,1920x1088;video-snapshot-supported=true;video-stabilization=false;video-stabilization-supported=true;video-stabilization-values=false,true;whitebalance=auto;whitebalance-values=auto,incandescent,fluorescent,warm-fluorescent,daylight,cloudy-daylight,shade,twilight,manual,measure;xiaomi-still-beautify-all-values=i:0,i:1,i:2,i:3,a:0,a:1,a:2,a:3,a:4,a:5,a:6,a:7;xiaomi-still-beautify-values=i:0;zoom-ratios=100,125,150,175,200,225,250,275,300,325,350,375,400;zoom-supported=true",
++                "antibanding=auto;antibanding-values=off,auto,50hz,60hz;auto-exposure-lock=false;auto-exposure-lock-supported=true;auto-exposure-lock-values=false,true;auto-whitebalance-lock=false;auto-whitebalance-lock-supported=true;auto-whitebalance-lock-values=false,true;effect=none;effect-values=mono,negative,none,posterize,sepia,aqua,solarize,nv-vivid,nv-emboss;exposure-compensation-step=0.1;focal-length=4.760;focus-areas=(0,0,0,0,0);focus-distances=0.95,1.9,Infinity;focus-mode=fixed;focus-mode-values=fixed;horizontal-view-angle=60.400;jpeg-quality=95;jpeg-thumbnail-height=240;jpeg-thumbnail-quality=90;jpeg-thumbnail-size-values=0x0,320x240,240x320,400x224,224x400;jpeg-thumbnail-width=320;max-exposure-compensation=20;max-num-detected-faces-hw=10;max-num-focus-areas=0;max-num-metering-areas=4;max-zoom=12;metering-areas=(0,0,0,0,0);min-exposure-compensation=-20;nv-awb-cct-range=2000,20000;nv-awb-cct-range-values=(2000,20000);picture-format=jpeg;picture-format-values=jpeg,jfif,exif,yuv420p,yuv420sp;picture-size=1280x960;picture-size-values=320x240,480x480,640x480,640x368,800x600,960x720,1024x768,1280x720,1280x752,1280x960,1440x1080,1600x1200,1836x1080,1920x1080;preferred-preview-size-for-video=1024x768;preview-format=yuv420sp;preview-format-values=yuv420p,yuv420sp;preview-fps-range=1000,120000;preview-fps-range-values=(1000,120000);preview-frame-rate=30;preview-frame-rate-values=5,8,10,15,20,24,25,30;preview-size=960x720;preview-size-values=176x144,320x240,352x288,480x480,640x480,704x576,720x408,720x480,720x576,768x432,800x448,960x720,1024x576,1024x768;recording-hint=false;recording-hint-values=false,true;rotation=0;rotation-values=0,90,180,270;scene-mode=auto;scene-mode-values=auto,action,portrait,landscape,beach,fireworks,night,night-portrait,snow,sports,steadyphoto,sunset,theatre,barcode,hdr,hdr;smooth-zoom-supported=true;vertical-view-angle=60.400;video-frame-format=yuv420p;video-frame-format-values=yuv420p;video-size=1280x720;video-size-values=176x144,320x240,352x288,640x480,704x576,720x480,720x576,768x432,960x540,1280x720,1920x1080,1920x1088;video-snapshot-supported=true;video-stabilization=false;video-stabilization-supported=true;video-stabilization-values=false,true;whitebalance=auto;whitebalance-values=auto,incandescent,fluorescent,warm-fluorescent,daylight,cloudy-daylight,shade,twilight,manual,measure;xiaomi-still-beautify-all-values=i:0,i:1,i:2,i:3,a:0,a:1,a:2,a:3,a:4,a:5,a:6,a:7;xiaomi-still-beautify-values=i:0;zoom-ratios=100,125,150,175,200,225,250,275,300,325,350,375,400;zoom-supported=true"
++            };
++            parameters->unflatten(String8(defaults[cameraId]));
++            return ret;
++        }
+         CameraParameters p = cameraState->getShimParams();
+         if (!p.isEmpty()) {
+             *parameters = p;
+diff --git a/services/camera/libcameraservice/common/CameraProviderManager.cpp b/services/camera/libcameraservice/common/CameraProviderManager.cpp
+index 230abb79b4..1841079f31 100644
+--- a/services/camera/libcameraservice/common/CameraProviderManager.cpp
++++ b/services/camera/libcameraservice/common/CameraProviderManager.cpp
+@@ -2214,6 +2214,15 @@ CameraProviderManager::ProviderInfo::DeviceInfo1::DeviceInfo1(const std::string&
+         sp<InterfaceT> interface) :
+         DeviceInfo(name, tagId, id, hardware::hidl_version{1, minorVersion},
+                    publicCameraIds, resourceCost, parentProvider) {
++    // On pisces closing the legacy HAL terminates its provider. Probing
++    // torch by opening and closing here would keep re-registering forever.
++    if (property_get_bool("ro.camera.pisces.fixed_flash", false)) {
++        mHasFlashUnit = id == "0";
++        if (cacheCameraInfo(interface) == OK && !kEnableLazyHal) {
++            mSavedInterface = interface;
++        }
++        return;
++    }
+     // Get default parameters and initialize flash unit availability
+     // Requires powering on the camera device
+     hardware::Return<Status> status = interface->open(nullptr);
+diff --git a/services/camera/libcameraservice/device1/CameraHardwareInterface.cpp b/services/camera/libcameraservice/device1/CameraHardwareInterface.cpp
+index 61cada61a9..7307df2afa 100644
+--- a/services/camera/libcameraservice/device1/CameraHardwareInterface.cpp
++++ b/services/camera/libcameraservice/device1/CameraHardwareInterface.cpp
+@@ -30,7 +30,11 @@ CameraHardwareInterface::~CameraHardwareInterface()
+ {
+     ALOGI("Destroying camera %s", mName.string());
+     if (mHidlDevice != nullptr) {
+-        mHidlDevice->close();
++        auto closed = mHidlDevice->close();
++        if (!closed.isOk()) {
++            ALOGW("Camera %s disconnected during close: %s", mName.string(),
++                    closed.description().c_str());
++        }
+         mHidlDevice.clear();
+         cleanupCirculatingBuffers();
+     }
+@@ -750,7 +754,11 @@ status_t CameraHardwareInterface::sendCommand(int32_t cmd, int32_t arg1, int32_t
+ void CameraHardwareInterface::release() {
+     ALOGV("%s(%s)", __FUNCTION__, mName.string());
+     if (CC_LIKELY(mHidlDevice != nullptr)) {
+-        mHidlDevice->close();
++        auto closed = mHidlDevice->close();
++        if (!closed.isOk()) {
++            ALOGW("Camera %s disconnected during close: %s", mName.string(),
++                    closed.description().c_str());
++        }
+         mHidlDevice.clear();
+     }
+ }

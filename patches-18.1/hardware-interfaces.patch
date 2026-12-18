@@ -1,0 +1,347 @@
+diff --git a/bluetooth/1.0/default/vendor_interface.cc b/bluetooth/1.0/default/vendor_interface.cc
+index d809313db..9c58e15aa 100644
+--- a/bluetooth/1.0/default/vendor_interface.cc
++++ b/bluetooth/1.0/default/vendor_interface.cc
+@@ -208,9 +208,16 @@ bool VendorInterface::Open(InitializeCompleteCallback initialize_complete_cb,
+ 
+   // Get the local BD address
+ 
+-  uint8_t local_bda[BluetoothAddress::kBytes];
++  uint8_t local_bda[BluetoothAddress::kBytes] = {};
+   if (!BluetoothAddress::get_local_address(local_bda)) {
+-    LOG_ALWAYS_FATAL("%s: No Bluetooth Address!", __func__);
++    char hardware[PROPERTY_VALUE_MAX];
++    property_get("ro.hardware", hardware, "");
++    if (strcmp(hardware, "pisces") != 0) {
++      LOG_ALWAYS_FATAL("%s: No Bluetooth Address!", __func__);
++    }
++    // BCM43341 has its own OTP address. USE_CONTROLLER_BDADDR makes
++    // libbt-vendor query it before considering a host-supplied fallback.
++    ALOGI("Using the controller Bluetooth address");
+   }
+   int status = lib_interface_->init(&lib_callbacks, (unsigned char*)local_bda);
+   if (status) {
+diff --git a/camera/device/1.0/default/CameraDevice.cpp b/camera/device/1.0/default/CameraDevice.cpp
+index cbea3f059..3ed287ebd 100644
+--- a/camera/device/1.0/default/CameraDevice.cpp
++++ b/camera/device/1.0/default/CameraDevice.cpp
+@@ -92,6 +92,9 @@ CameraDevice::CameraDevice(
+         mDisconnected(false),
+         mCameraDeviceNames(cameraDeviceNames) {
+     mCameraIdInt = atoi(mCameraId.c_str());
++    // Each isolated pisces HAL1 instance numbers its sole camera zero.
++    const char* role = getenv("PISCES_CAM_ROLE");
++    if (role && !strcmp(role, "front")) --mCameraIdInt;
+     // Should not reach here as provider also validate ID
+     if (mCameraIdInt < 0 || mCameraIdInt >= module->getNumberOfCameras()) {
+         ALOGE("%s: Invalid camera id: %s", __FUNCTION__, mCameraId.c_str());
+@@ -656,7 +659,7 @@ Return<Status> CameraDevice::setTorchMode(TorchMode mode) {
+     Status status = initStatus();
+     if (status == Status::OK) {
+         bool enable = (mode == TorchMode::ON) ? true : false;
+-        status = getHidlStatus(mModule->setTorchMode(mCameraId.c_str(), enable));
++        status = getHidlStatus(mModule->setTorchMode(std::to_string(mCameraIdInt).c_str(), enable));
+     }
+     return status;
+ }
+@@ -697,11 +700,11 @@ Return<Status> CameraDevice::open(const sp<ICameraDeviceCallback>& callback) {
+     if (mModule->getModuleApiVersion() >= CAMERA_MODULE_API_VERSION_2_3 &&
+         info.device_version > CAMERA_DEVICE_API_VERSION_1_0) {
+         // Open higher version camera device as HAL1.0 device.
+-        rc = mModule->openLegacy(mCameraId.c_str(),
++        rc = mModule->openLegacy(std::to_string(mCameraIdInt).c_str(),
+                                  CAMERA_DEVICE_API_VERSION_1_0,
+                                  (hw_device_t **)&mDevice);
+     } else {
+-        rc = mModule->open(mCameraId.c_str(), (hw_device_t **)&mDevice);
++        rc = mModule->open(std::to_string(mCameraIdInt).c_str(), (hw_device_t **)&mDevice);
+     }
+     if (rc != OK) {
+         mDevice = nullptr;
+diff --git a/camera/provider/2.4/default/CameraProvider_2_4.cpp b/camera/provider/2.4/default/CameraProvider_2_4.cpp
+index 15fc702aa..69b726ca2 100644
+--- a/camera/provider/2.4/default/CameraProvider_2_4.cpp
++++ b/camera/provider/2.4/default/CameraProvider_2_4.cpp
+@@ -50,7 +50,8 @@ CameraProvider<IMPL>* getProviderImpl() {
+ ICameraProvider* HIDL_FETCH_ICameraProvider(const char* name) {
+     using namespace android::hardware::camera::provider::V2_4::implementation;
+     ICameraProvider* provider = nullptr;
+-    if (strcmp(name, kLegacyProviderName) == 0) {
++    const char* instance = getenv("PISCES_PROVIDER_INSTANCE");
++    if (strcmp(name, instance ? instance : kLegacyProviderName) == 0) {
+         provider = getProviderImpl<LegacyCameraProviderImpl_2_4>();
+     } else if (strcmp(name, kExternalProviderName) == 0) {
+         provider = getProviderImpl<ExternalCameraProviderImpl_2_4>();
+diff --git a/camera/provider/2.4/default/LegacyCameraProviderImpl_2_4.cpp b/camera/provider/2.4/default/LegacyCameraProviderImpl_2_4.cpp
+index 4cff1b79a..5374d5e8f 100644
+--- a/camera/provider/2.4/default/LegacyCameraProviderImpl_2_4.cpp
++++ b/camera/provider/2.4/default/LegacyCameraProviderImpl_2_4.cpp
+@@ -39,6 +39,12 @@ namespace implementation {
+ template struct CameraProvider<LegacyCameraProviderImpl_2_4>;
+ 
+ namespace {
++// Keep module IDs local to each HAL1 process and publish distinct framework IDs.
++static int idBase() {
++    const char* role = getenv("PISCES_CAM_ROLE");
++    return role && !strcmp(role, "front") ? 1 : 0;
++}
++
+ // "device@<version>/legacy/<id>"
+ const std::regex kDeviceNameRE("device@([0-9]+\\.[0-9]+)/legacy/(.+)");
+ const char *kHAL3_4 = "3.4";
+@@ -70,7 +76,7 @@ using ::android::hardware::camera::common::V1_0::Status;
+ void LegacyCameraProviderImpl_2_4::addDeviceNames(int camera_id, CameraDeviceStatus status, bool cam_new)
+ {
+     char cameraId[kMaxCameraIdLen];
+-    snprintf(cameraId, sizeof(cameraId), "%d", camera_id);
++    snprintf(cameraId, sizeof(cameraId), "%d", camera_id + idBase());
+     std::string cameraIdStr(cameraId);
+ 
+     mCameraIds.add(cameraIdStr);
+@@ -88,7 +94,7 @@ void LegacyCameraProviderImpl_2_4::addDeviceNames(int camera_id, CameraDeviceSta
+             mModule->isOpenLegacyDefined()) {
+         // try open_legacy to see if it actually works
+         struct hw_device_t* halDev = nullptr;
+-        int ret = mModule->openLegacy(cameraId, CAMERA_DEVICE_API_VERSION_1_0, &halDev);
++        int ret = mModule->openLegacy(std::to_string(camera_id).c_str(), CAMERA_DEVICE_API_VERSION_1_0, &halDev);
+         if (ret == 0) {
+             mOpenLegacySupported[cameraIdStr] = true;
+             halDev->close(halDev);
+@@ -109,7 +115,7 @@ void LegacyCameraProviderImpl_2_4::addDeviceNames(int camera_id, CameraDeviceSta
+ 
+ void LegacyCameraProviderImpl_2_4::removeDeviceNames(int camera_id)
+ {
+-    std::string cameraIdStr = std::to_string(camera_id);
++    std::string cameraIdStr = std::to_string(camera_id + idBase());
+ 
+     mCameraIds.remove(cameraIdStr);
+ 
+@@ -147,7 +153,7 @@ void LegacyCameraProviderImpl_2_4::sCameraDeviceStatusChange(
+ 
+     Mutex::Autolock _l(cp->mCbLock);
+     char cameraId[kMaxCameraIdLen];
+-    snprintf(cameraId, sizeof(cameraId), "%d", camera_id);
++    snprintf(cameraId, sizeof(cameraId), "%d", camera_id + idBase());
+     std::string cameraIdStr(cameraId);
+     cp->mCameraStatusMap[cameraIdStr] = (camera_device_status_t) new_status;
+ 
+@@ -194,7 +200,7 @@ void LegacyCameraProviderImpl_2_4::sTorchModeStatusChange(
+ 
+     Mutex::Autolock _l(cp->mCbLock);
+     if (cp->mCallbacks != nullptr) {
+-        std::string cameraIdStr(camera_id);
++        std::string cameraIdStr = idBase() ? "1" : camera_id;
+         TorchModeStatus status = (TorchModeStatus) new_status;
+         for (auto const& deviceNamePair : cp->mCameraDeviceNames) {
+             if (cameraIdStr.compare(deviceNamePair.first) == 0) {
+@@ -329,7 +335,7 @@ bool LegacyCameraProviderImpl_2_4::initialize() {
+         }
+ 
+         char cameraId[kMaxCameraIdLen];
+-        snprintf(cameraId, sizeof(cameraId), "%d", i);
++        snprintf(cameraId, sizeof(cameraId), "%d", i + idBase());
+         std::string cameraIdStr(cameraId);
+         mCameraStatusMap[cameraIdStr] = CAMERA_DEVICE_STATUS_PRESENT;
+ 
+@@ -453,7 +459,7 @@ Return<Status> LegacyCameraProviderImpl_2_4::setCallback(
+ 
+     // Add and report all presenting external cameras.
+     for (auto const& statusPair : mCameraStatusMap) {
+-        int id = std::stoi(statusPair.first);
++        int id = std::stoi(statusPair.first) - idBase();
+         auto status = static_cast<CameraDeviceStatus>(statusPair.second);
+         if (id >= mNumberOfLegacyCameras && status != CameraDeviceStatus::NOT_PRESENT) {
+             addDeviceNames(id, status, true);
+@@ -473,7 +479,7 @@ Return<void> LegacyCameraProviderImpl_2_4::getCameraIdList(
+         ICameraProvider::getCameraIdList_cb _hidl_cb) {
+     std::vector<hidl_string> deviceNameList;
+     for (auto const& deviceNamePair : mCameraDeviceNames) {
+-        if (std::stoi(deviceNamePair.first) >= mNumberOfLegacyCameras) {
++        if (std::stoi(deviceNamePair.first) - idBase() >= mNumberOfLegacyCameras) {
+             // External camera devices must be reported through the device status change callback,
+             // not in this list.
+             continue;
+diff --git a/camera/provider/2.4/default/service.cpp b/camera/provider/2.4/default/service.cpp
+index 4475f7d98..13450a62a 100644
+--- a/camera/provider/2.4/default/service.cpp
++++ b/camera/provider/2.4/default/service.cpp
+@@ -22,6 +22,7 @@
+ 
+ #include <android/hardware/camera/provider/2.4/ICameraProvider.h>
+ #include <binder/ProcessState.h>
++#include <cstdlib>
+ #include <hidl/LegacySupport.h>
+ 
+ using android::status_t;
+@@ -41,12 +42,14 @@ int main()
+     // The camera HAL may communicate to other vendor components via
+     // /dev/vndbinder
+     android::ProcessState::initWithDriver("/dev/vndbinder");
++    const char* instance = getenv("PISCES_PROVIDER_INSTANCE");
++    if (!instance) instance = "legacy/0";
+     status_t status;
+     if (kLazyService) {
+-        status = defaultLazyPassthroughServiceImplementation<ICameraProvider>("legacy/0",
++        status = defaultLazyPassthroughServiceImplementation<ICameraProvider>(instance,
+                                                                               /*maxThreads*/ 6);
+     } else {
+-        status = defaultPassthroughServiceImplementation<ICameraProvider>("legacy/0",
++        status = defaultPassthroughServiceImplementation<ICameraProvider>(instance,
+                                                                           /*maxThreads*/ 6);
+     }
+     return status;
+diff --git a/graphics/composer/2.1/default/service.cpp b/graphics/composer/2.1/default/service.cpp
+index 1276d2df7..ef995ecae 100644
+--- a/graphics/composer/2.1/default/service.cpp
++++ b/graphics/composer/2.1/default/service.cpp
+@@ -17,6 +17,7 @@
+ #define LOG_TAG "android.hardware.graphics.composer@2.1-service"
+ 
+ #include <sched.h>
++#include <android-base/properties.h>
+ 
+ #include <android/hardware/graphics/composer/2.1/IComposer.h>
+ 
+@@ -36,7 +37,9 @@ int main() {
+     // same as SF main thread
+     struct sched_param param = {0};
+     param.sched_priority = 2;
+-    if (sched_setscheduler(0, SCHED_FIFO | SCHED_RESET_ON_FORK,
++    // Keep the Tegra HWC worker from starving the display submission path.
++    if (android::base::GetProperty("ro.hardware", "") != "pisces" &&
++            sched_setscheduler(0, SCHED_FIFO | SCHED_RESET_ON_FORK,
+                 &param) != 0) {
+         ALOGE("Couldn't set SCHED_FIFO: %d", errno);
+     }
+diff --git a/graphics/composer/2.1/utils/resources/ComposerResources.cpp b/graphics/composer/2.1/utils/resources/ComposerResources.cpp
+index 21f60355f..b7ab330d4 100644
+--- a/graphics/composer/2.1/utils/resources/ComposerResources.cpp
++++ b/graphics/composer/2.1/utils/resources/ComposerResources.cpp
+@@ -16,6 +16,13 @@
+ 
+ #define LOG_TAG "ComposerResources"
+ 
++#include <sys/system_properties.h>
++#include <cstring>
++#include <deque>
++#include <mutex>
++#include <chrono>
++#include <condition_variable>
++#include <thread>
+ #include "composer-resources/2.1/ComposerResources.h"
+ 
+ namespace android {
+@@ -89,6 +96,50 @@ Error ComposerHandleImporter::importBuffer(const native_handle_t* rawHandle,
+ 
+ void ComposerHandleImporter::freeBuffer(const native_handle_t* bufferHandle) {
+     if (bufferHandle) {
++        // Tegra HWC holds references to retired layers for a few more
++        // scanouts. Drain them in order on a single worker after retirement.
++        static const bool pisces = [] {
++            char board[PROP_VALUE_MAX] = {};
++            __system_property_get("ro.hardware", board);
++            return !strcmp(board, "pisces");
++        }();
++        if (pisces && mMapper2) {
++            struct Retirement {
++                using Clock = std::chrono::steady_clock;
++                std::mutex mutex;
++                std::condition_variable wake;
++                std::deque<std::pair<Clock::time_point, const native_handle_t*>> queue;
++            };
++            static Retirement* pending = new Retirement;
++            static const bool started = [mapper = mMapper2] {
++                std::thread([mapper] {
++                    std::unique_lock<std::mutex> lock(pending->mutex);
++                    for (;;) {
++                        pending->wake.wait(lock, [] { return !pending->queue.empty(); });
++                        auto entry = pending->queue.front();
++                        if (Retirement::Clock::now() < entry.first) {
++                            pending->wake.wait_until(lock, entry.first);
++                            continue;
++                        }
++                        pending->queue.pop_front();
++                        lock.unlock();
++                        auto result = mapper->freeBuffer(const_cast<native_handle_t*>(entry.second));
++                        if (!result.isOk()) ALOGW("Mapper disconnected during buffer retirement");
++                        lock.lock();
++                    }
++                }).detach();
++                return true;
++            }();
++            (void)started;
++            std::lock_guard<std::mutex> guard(pending->mutex);
++            for (const auto& entry : pending->queue) {
++                if (entry.second == bufferHandle) return;
++            }
++            pending->queue.emplace_back(Retirement::Clock::now() + std::chrono::milliseconds(150),
++                    bufferHandle);
++            pending->wake.notify_one();
++            return;
++        }
+         if (mMapper2) {
+             mMapper2->freeBuffer(static_cast<void*>(const_cast<native_handle_t*>(bufferHandle)));
+         } else if (mMapper3) {
+diff --git a/graphics/mapper/2.0/utils/passthrough/include/mapper-passthrough/2.0/Gralloc0Hal.h b/graphics/mapper/2.0/utils/passthrough/include/mapper-passthrough/2.0/Gralloc0Hal.h
+index 7369ac759..02d354ad5 100644
+--- a/graphics/mapper/2.0/utils/passthrough/include/mapper-passthrough/2.0/Gralloc0Hal.h
++++ b/graphics/mapper/2.0/utils/passthrough/include/mapper-passthrough/2.0/Gralloc0Hal.h
+@@ -20,6 +20,10 @@
+ #endif
+ 
+ #include <inttypes.h>
++#include <mutex>
++#include <unordered_set>
++#include <sys/system_properties.h>
++#include <cstring>
+ 
+ #include <hardware/gralloc.h>
+ #include <log/log.h>
+@@ -73,6 +77,24 @@ class Gralloc0HalImpl : public Hal {
+         return Error::NONE;
+     }
+ 
++    // Only imported handles can be unregistered with this legacy mapper.
++    static bool pisces() {
++        static const bool enabled = [] {
++            char prop[PROP_VALUE_MAX] = {};
++            __system_property_get("ro.hardware", prop);
++            return !strcmp(prop, "pisces");
++        }();
++        return enabled;
++    }
++    struct ImportedHandles {
++        std::mutex mutex;
++        std::unordered_set<const native_handle_t*> live;
++    };
++    static ImportedHandles& imports() {
++        static auto* handles = new ImportedHandles();
++        return *handles;
++    }
++
+     Error importBuffer(const native_handle_t* rawHandle,
+                        native_handle_t** outBufferHandle) override {
+         native_handle_t* bufferHandle = native_handle_clone(rawHandle);
+@@ -86,12 +108,22 @@ class Gralloc0HalImpl : public Hal {
+             return Error::BAD_BUFFER;
+         }
+ 
++        if (pisces()) {
++            auto& handles = imports();
++            std::lock_guard<std::mutex> guard(handles.mutex);
++            handles.live.insert(bufferHandle);
++        }
+         *outBufferHandle = bufferHandle;
+ 
+         return Error::NONE;
+     }
+ 
+     Error freeBuffer(native_handle_t* bufferHandle) override {
++        if (pisces()) {
++            auto& handles = imports();
++            std::lock_guard<std::mutex> guard(handles.mutex);
++            if (!handles.live.erase(bufferHandle)) return Error::BAD_BUFFER;
++        }
+         if (mModule->unregisterBuffer(mModule, bufferHandle)) {
+             return Error::BAD_BUFFER;
+         }

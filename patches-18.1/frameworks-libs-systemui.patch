@@ -1,0 +1,12 @@
+--- a/iconloaderlib/src/com/android/launcher3/icons/BitmapRenderer.java
++++ b/iconloaderlib/src/com/android/launcher3/icons/BitmapRenderer.java
+@@ -30,7 +30,8 @@
+  */
+ public interface BitmapRenderer {
+ 
+-    boolean USE_HARDWARE_BITMAP = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P;
++    boolean USE_HARDWARE_BITMAP = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
++            && !"pisces".equals(Build.DEVICE);
+ 
+     static Bitmap createSoftwareBitmap(int width, int height, BitmapRenderer renderer) {
+         GraphicsUtils.noteNewBitmapCreated();

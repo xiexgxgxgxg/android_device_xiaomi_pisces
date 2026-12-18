@@ -38,6 +38,13 @@ From the source root, apply the compatibility patches once and build.
 git -C system/sepolicy apply "$PWD/device/xiaomi/pisces/patches-18.1/system-sepolicy.patch"
 git -C frameworks/native apply "$PWD/device/xiaomi/pisces/patches-18.1/frameworks-native.patch"
 git -C frameworks/base apply "$PWD/device/xiaomi/pisces/patches-18.1/frameworks-base.patch"
+git -C frameworks/av apply "$PWD/device/xiaomi/pisces/patches-18.1/frameworks-av.patch"
+git -C frameworks/libs/systemui apply "$PWD/device/xiaomi/pisces/patches-18.1/frameworks-libs-systemui.patch"
+git -C hardware/ril apply "$PWD/device/xiaomi/pisces/patches-18.1/hardware-ril.patch"
+git -C hardware/interfaces apply "$PWD/device/xiaomi/pisces/patches-18.1/hardware-interfaces.patch"
+git -C hardware/broadcom/libbt apply "$PWD/device/xiaomi/pisces/patches-18.1/broadcom-libbt.patch"
+git -C hardware/broadcom/nfc apply "$PWD/device/xiaomi/pisces/patches-18.1/broadcom-nfc.patch"
+git -C hardware/broadcom/wlan apply "$PWD/device/xiaomi/pisces/patches-18.1/broadcom-wlan.patch"
 source build/envsetup.sh
 lunch lineage_pisces-eng
 m bacon

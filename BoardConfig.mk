@@ -143,6 +143,8 @@ TARGET_KERNEL_ADDITIONAL_FLAGS := HOSTCFLAGS="-fcommon -fuse-ld=lld"
 DEVICE_MANIFEST_FILE := $(LOCAL_PATH)/manifest.xml
 POLICYVERS := 26
 BOARD_VENDOR_SEPOLICY_DIRS += device/xiaomi/pisces/sepolicy-r
+
 # The last MIUI V9.2.3.0.KXCCNEK image reports this Android patch date.
 # It is the baseline for the legacy blobs, with no separate stock vendor SPL.
 VENDOR_SECURITY_PATCH := 2016-12-01
+BOARD_CUSTOM_BT_CONFIG := device/xiaomi/pisces/bluetooth/vnd_pisces.txt

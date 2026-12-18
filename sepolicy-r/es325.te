@@ -1,0 +1,8 @@
+# ES325 voice processor loader. Keep access specific to its own UART and controls.
+type pisces_es325, domain;
+type pisces_es325_exec, exec_type, file_type, vendor_file_type;
+type pisces_es325_uart, dev_type;
+type sysfs_pisces_es325, sysfs_type, fs_type;
+init_daemon_domain(pisces_es325)
+allow pisces_es325 pisces_es325_uart:chr_file rw_file_perms;
+allow pisces_es325 sysfs_pisces_es325:file rw_file_perms;

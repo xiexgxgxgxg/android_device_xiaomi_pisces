@@ -12,6 +12,13 @@ import android.hardware.camera2.CameraDevice;
 import android.hardware.camera2.CameraManager;
 import android.hardware.camera2.CaptureRequest;
 import android.hardware.camera2.params.StreamConfigurationMap;
+import android.media.AudioDeviceInfo;
+import android.media.AudioFormat;
+import android.media.AudioManager;
+import android.media.AudioTrack;
+import android.media.MediaCodec;
+import android.media.MediaCodecInfo;
+import android.media.MediaFormat;
 import android.media.Image;
 import android.media.ImageReader;
 import android.os.Bundle;
@@ -35,7 +42,11 @@ public class MainActivity extends Activity {
         if (mode == null) mode = "cam";
         Log.i(TAG, "start mode=" + mode);
 
-        if ("led".equals(mode) || "notify".equals(mode)) {
+        if ("audio".equals(mode)) {
+            testSpeaker();
+        } else if ("avc".equals(mode)) {
+            testAvc(getIntent().getIntExtra("id", 0));
+        } else if ("led".equals(mode) || "notify".equals(mode)) {
             runNotifyTest();
         } else {
             int count = getIntent() != null ? getIntent().getIntExtra("count", 10) : 10;
@@ -43,6 +54,96 @@ public class MainActivity extends Activity {
             boolean frames = getIntent() == null || getIntent().getBooleanExtra("frames", true);
             runCamTest(count, gap, frames);
         }
+    }
+
+    // Quiet 0.6 s tone, with a short fade and no changes to system volume.
+    private void testSpeaker() {
+        new Thread(() -> {
+            AudioTrack track = null;
+            try {
+                final int rate = 48000;
+                short[] pcm = new short[rate * 3 / 5];
+                for (int i = 0; i < pcm.length; i++) {
+                    double fade = Math.min(1.0, Math.min(i, pcm.length - i) / 960.0);
+                    pcm[i] = (short)(320 * fade * Math.sin(i * 2 * Math.PI * 550 / rate));
+                }
+                track = new AudioTrack(AudioManager.STREAM_MUSIC, rate,
+                        AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT,
+                        pcm.length * 2, AudioTrack.MODE_STATIC);
+                int written = track.write(pcm, 0, pcm.length);
+                track.play();
+                Thread.sleep(400);
+                AudioDeviceInfo route = track.getRoutedDevice();
+                Log.i(TAG, "AUDIO written=" + written + " speaker="
+                        + (route != null && route.getType() == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+                        + " head=" + track.getPlaybackHeadPosition());
+                Thread.sleep(350);
+            } catch (Exception ex) {
+                Log.e(TAG, "AUDIO failed", ex);
+            } finally {
+                if (track != null) track.release();
+                finish();
+            }
+        }).start();
+    }
+
+    // Exercise the real camera-to-encoder path. Discard the encoded data in memory.
+    private void testAvc(final int id) {
+        new Thread(() -> {
+            MediaCodec codec = null;
+            Surface surface = null;
+            android.hardware.Camera camera = null;
+            try {
+                MediaFormat format = MediaFormat.createVideoFormat("video/avc", 640, 480);
+                format.setInteger(MediaFormat.KEY_COLOR_FORMAT,
+                        MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
+                format.setInteger(MediaFormat.KEY_BIT_RATE, 2000000);
+                format.setInteger(MediaFormat.KEY_FRAME_RATE, 24);
+                format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
+                codec = MediaCodec.createByCodecName("OMX.Nvidia.h264.encoder");
+                codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+                surface = codec.createInputSurface();
+                codec.start();
+                Log.i(TAG, "AVC started " + codec.getName());
+                camera = android.hardware.Camera.open(id);
+                android.hardware.Camera.Parameters p = camera.getParameters();
+                p.setPreviewSize(640, 480);
+                p.setRecordingHint(true);
+                camera.setParameters(p);
+                final Surface target = surface;
+                android.view.SurfaceHolder holder = (android.view.SurfaceHolder)
+                        java.lang.reflect.Proxy.newProxyInstance(getClassLoader(),
+                            new Class<?>[]{android.view.SurfaceHolder.class},
+                            (proxy, method, args) -> {
+                                if ("getSurface".equals(method.getName())) return target;
+                                throw new UnsupportedOperationException(method.getName());
+                            });
+                camera.setPreviewDisplay(holder);
+                camera.startPreview();
+                int frames = 0, keys = 0, bytes = 0;
+                MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+                long deadline = SystemClock.elapsedRealtime() + 8000;
+                while (SystemClock.elapsedRealtime() < deadline) {
+                    int index = codec.dequeueOutputBuffer(info, 100000);
+                    if (index < 0) continue;
+                    if (info.size > 0 && (info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
+                        frames++;
+                        bytes += info.size;
+                        if ((info.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0) keys++;
+                    }
+                    codec.releaseOutputBuffer(index, false);
+                }
+                Log.i(TAG, "AVC camera=" + id + " frames=" + frames + " keyframes=" + keys
+                        + " bytes=" + bytes);
+            } catch (Exception ex) {
+                Log.e(TAG, "AVC failed", ex);
+            } finally {
+                if (camera != null) camera.release();
+                if (codec != null) codec.release();
+                if (surface != null) surface.release();
+                finish();
+            }
+        }).start();
     }
 
     /* ---------------- camera stress test ---------------- */
@@ -67,6 +168,7 @@ public class MainActivity extends Activity {
                             dumpInfo(cm, id);
                         }
                     }
+                    if (ids.length == 0) throw new IllegalStateException("No cameras enumerated");
                     int failures = 0;
                     for (int i = 0; i < count; i++) {
                         String id = ids[i % ids.length];
@@ -209,25 +311,23 @@ public class MainActivity extends Activity {
                 reader.setOnImageAvailableListener(new ImageReader.OnImageAvailableListener() {
                     @Override
                     public void onImageAvailable(ImageReader ir) {
-                        try {
-                            Image img = ir.acquireLatestImage();
-                            if (img != null) {
-                                java.nio.ByteBuffer buf = img.getPlanes()[0].getBuffer();
-                                byte[] head = new byte[2];
-                                if (buf.remaining() >= 2) {
-                                    buf.get(head);
-                                }
-                                frameLen[0] = img.getPlanes()[0].getBuffer().remaining();
-                                img.close();
-                                Log.i(TAG, "FRAME " + size.getWidth() + "x" + size.getHeight()
-                                        + " bytes=" + frameLen[0]
-                                        + " jpeg=" + (head[0] == (byte) 0xff
-                                                && head[1] == (byte) 0xd8));
-                            }
+                        try (Image img = ir.acquireLatestImage()) {
+                            if (img == null) return;
+                            java.nio.ByteBuffer buf = img.getPlanes()[0].getBuffer();
+                            int start = buf.position();
+                            int len = buf.remaining();
+                            boolean jpeg = len > 4 && buf.get(start) == (byte) 0xff
+                                    && buf.get(start + 1) == (byte) 0xd8
+                                    && buf.get(buf.limit() - 2) == (byte) 0xff
+                                    && buf.get(buf.limit() - 1) == (byte) 0xd9;
+                            if (jpeg) frameLen[0] = len;
+                            Log.i(TAG, "FRAME " + size.getWidth() + "x" + size.getHeight()
+                                    + " bytes=" + len + " jpeg=" + jpeg);
                         } catch (Throwable t) {
                             Log.e(TAG, "frame error", t);
+                        } finally {
+                            frameLatch.countDown();
                         }
-                        frameLatch.countDown();
                     }
                 }, h);
 
@@ -268,7 +368,7 @@ public class MainActivity extends Activity {
                 session.capture(b.build(), null, h);
 
                 long tf = SystemClock.elapsedRealtime();
-                if (!frameLatch.await(8, TimeUnit.SECONDS)) {
+                if (!frameLatch.await(Math.min(30, Math.max(1, getIntent().getIntExtra("frameTimeout", 8))), TimeUnit.SECONDS)) {
                     r.ok = false;
                     r.status = "FRAME_TIMEOUT";
                     r.frameMs = SystemClock.elapsedRealtime() - tf;
@@ -276,6 +376,10 @@ public class MainActivity extends Activity {
                     return r;
                 }
                 r.frameMs = SystemClock.elapsedRealtime() - tf;
+                if (frameLen[0] == 0) {
+                    r.ok = false;
+                    r.status = "INVALID_JPEG";
+                }
             }
         } catch (Throwable t) {
             r.ok = false;

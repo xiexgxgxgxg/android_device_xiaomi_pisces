@@ -1,1 +1,26 @@
 allow init sysfs_android_usb:lnk_file read;
+allow init sysfs_devices_system_cpu:file { open write };
+type sysfs_pisces_wifi_fw, fs_type, sysfs_type;
+allow init { sysfs_pisces_wifi_fw sysfs_bluetooth_writable }:file setattr;
+allow hal_wifi_default sysfs_pisces_wifi_fw:file rw_file_perms;
+type sysfs_pisces_modem, fs_type, sysfs_type;
+allow init sysfs_pisces_modem:file { open setattr write };
+type pisces_fild, domain;
+type pisces_fild_exec, exec_type, file_type, vendor_file_type;
+init_daemon_domain(pisces_fild)
+allow pisces_fild sysfs_pisces_modem:file rw_file_perms;
+allow pisces_fild radio_device:chr_file rw_file_perms;
+allow rild sysfs_pisces_modem:file rw_file_perms;
+type pisces_fild_data, file_type, data_file_type, core_data_file_type;
+allow pisces_fild pisces_fild_data:dir create_dir_perms;
+allow pisces_fild pisces_fild_data:{ file fifo_file } create_file_perms;
+allow pisces_fild self:netlink_kobject_uevent_socket create_socket_perms_no_ioctl;
+allow pisces_fild shell_exec:file rx_file_perms;
+allow pisces_fild shell_exec:file execute_no_trans;
+type pisces_fdl_exec, exec_type, file_type, system_file_type;
+allow pisces_fild pisces_fdl_exec:file { rx_file_perms execute_no_trans };
+type pisces_modem_block, dev_type;
+allow pisces_fild block_device:dir search;
+allow pisces_fild block_device:lnk_file read;
+allow pisces_fild pisces_modem_block:blk_file r_file_perms;
+wakelock_use(pisces_fild)

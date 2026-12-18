@@ -1,5 +1,5 @@
 diff --git a/core/java/android/view/ViewRootImpl.java b/core/java/android/view/ViewRootImpl.java
-index 18e9ef0e4d0..9a127837e3e 100644
+index 18e9ef0e4d0..8e72937ee76 100644
 --- a/core/java/android/view/ViewRootImpl.java
 +++ b/core/java/android/view/ViewRootImpl.java
 @@ -1299,6 +1299,12 @@ public final class ViewRootImpl implements ViewParent,
@@ -8,7 +8,7 @@ index 18e9ef0e4d0..9a127837e3e 100644
  
 +        // Tegra 4 can deadlock in the legacy gralloc render lock on Android 11.
 +        if ("pisces".equals(android.os.Build.DEVICE)
-+                && SystemProperties.getBoolean("debug.pisces.software_ui", true)) {
++                && SystemProperties.getBoolean("debug.pisces.software_ui", false)) {
 +            return;
 +        }
 +
@@ -33,6 +33,23 @@ index e5838f0c08f..c3bcd1307a5 100644
                      if (estimate != null) {
                          mBatteryPercentView.setText(estimate);
                          setContentDescription(getContext().getString(
+diff --git a/packages/SystemUI/src/com/android/systemui/glwallpaper/ImageGLWallpaper.java b/packages/SystemUI/src/com/android/systemui/glwallpaper/ImageGLWallpaper.java
+index 1a53c28c0fc..28f1dfab609 100644
+--- a/packages/SystemUI/src/com/android/systemui/glwallpaper/ImageGLWallpaper.java
++++ b/packages/SystemUI/src/com/android/systemui/glwallpaper/ImageGLWallpaper.java
+@@ -152,6 +152,12 @@ class ImageGLWallpaper {
+             // Load the bitmap data and copy it over into the texture object
+             // that is currently bound.
+             GLUtils.texImage2D(GL_TEXTURE_2D, 0, bitmap, 0);
++            // GLES 2 requires clamp-to-edge for non-power-of-two wallpaper
++            // textures on Tegra 4. The default repeat wrap samples black.
++            android.opengl.GLES20.glTexParameteri(GL_TEXTURE_2D,
++                    android.opengl.GLES20.GL_TEXTURE_WRAP_S, android.opengl.GLES20.GL_CLAMP_TO_EDGE);
++            android.opengl.GLES20.glTexParameteri(GL_TEXTURE_2D,
++                    android.opengl.GLES20.GL_TEXTURE_WRAP_T, android.opengl.GLES20.GL_CLAMP_TO_EDGE);
+             // Use bilinear texture filtering when minification.
+             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+             // Use bilinear texture filtering when magnification.
 diff --git a/services/core/java/com/android/server/display/DisplayPowerController.java b/services/core/java/com/android/server/display/DisplayPowerController.java
 index f77f0e302aa..74bf065c832 100644
 --- a/services/core/java/com/android/server/display/DisplayPowerController.java

@@ -99,3 +99,42 @@ index 224caf721..0829b69b6 100644
      IMapper::BufferDescriptorInfo descriptorInfo = {};
      descriptorInfo.width = width;
      descriptorInfo.height = height;
+diff --git a/services/surfaceflinger/SurfaceFlinger.cpp b/services/surfaceflinger/SurfaceFlinger.cpp
+index 878761b07..2b8e0db5f 100644
+--- a/services/surfaceflinger/SurfaceFlinger.cpp
++++ b/services/surfaceflinger/SurfaceFlinger.cpp
+@@ -5527,6 +5527,13 @@ static Dataspace pickDataspaceFromColorMode(const ColorMode colorMode) {
+ }
+ 
+ status_t SurfaceFlinger::setSchedFifo(bool enabled) {
++    // Tegra 4 can starve the worker completing a GPU submit at FIFO priority.
++    // Preserve SurfaceFlinger's normal nice boost on startup and display wake.
++    if (enabled) {
++        char board[PROPERTY_VALUE_MAX];
++        property_get("ro.hardware", board, "");
++        if (!strcmp(board, "pisces")) enabled = false;
++    }
+     static constexpr int kFifoPriority = 2;
+     static constexpr int kOtherPriority = 0;
+ 
+@@ -5814,8 +5821,19 @@ status_t SurfaceFlinger::captureScreenCommon(RenderArea& renderArea,
+                                              static_cast<android_pixel_format>(reqPixelFormat), 1,
+                                              usage, "screenshot");
+ 
+-    return captureScreenCommon(renderArea, traverseLayers, *outBuffer, useIdentityTransform,
++    status_t result = captureScreenCommon(renderArea, traverseLayers, *outBuffer, useIdentityTransform,
+                                false /* regionSampling */, outCapturedSecureLayers);
++    // Tegra's legacy nvmap IDs must stay live until the receiving process
++    // has imported the buffer. Retain at most one screenshot on pisces.
++    char board[PROPERTY_VALUE_MAX];
++    property_get("ro.hardware", board, "");
++    if (result == NO_ERROR && !strcmp(board, "pisces")) {
++        static std::mutex captureMutex;
++        static sp<GraphicBuffer> lastCapture;
++        std::lock_guard guard(captureMutex);
++        lastCapture = *outBuffer;
++    }
++    return result;
+ }
+ 
+ status_t SurfaceFlinger::captureScreenCommon(RenderArea& renderArea,

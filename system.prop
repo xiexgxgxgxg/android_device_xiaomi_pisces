@@ -93,6 +93,19 @@ persist.audio.dirac.speaker=true
 # EGL/GLES driver tag (loads /system/lib/egl/libEGL_tegra.so)
 ro.hardware.egl=tegra
 
+# Tegra uses nvmap, no ION-backed Codec2 allocator.
+debug.stagefright.ccodec=0
+ro.adb.nonblocking_ffs=false
+
+qemu.hw.mainkeys=0
+ro.hardware.nfc_nci=bcm2079x.default
+
 # Use NVIDIA HWUI by default. Set true at runtime to diagnose a broken GLES context.
 debug.pisces.software_ui=false
-debug.sf.nobootanimation=1
+debug.sf.nobootanimation=0
+
+# Allow time for HIDL discovery and the BCM43341 patchram download.
+bluetooth.enable_timeout_ms=20000
+
+# The legacy camera provider cannot be closed during registration.
+ro.camera.pisces.fixed_flash=true

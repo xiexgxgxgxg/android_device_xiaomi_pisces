@@ -13,3 +13,8 @@ TARGET_SCREEN_HEIGHT := 1920
 PRODUCT_SHIPPING_API_LEVEL := 19
 PRODUCT_USE_DYNAMIC_PARTITIONS := false
 PRODUCT_COMPRESSED_APEX := false
+
+# ART cannot create a JIT code cache on this kernel. Compile the interactive
+# system apps ahead of time even on engineering builds.
+WITH_DEXPREOPT_BOOT_IMG_AND_SYSTEM_SERVER_ONLY := false
+PRODUCT_DEXPREOPT_SPEED_APPS += SystemUI TrebuchetQuickStep Settings LineageSetupWizard
