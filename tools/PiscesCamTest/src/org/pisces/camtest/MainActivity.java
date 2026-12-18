@@ -94,6 +94,7 @@ public class MainActivity extends Activity {
             Surface surface = null;
             android.hardware.Camera camera = null;
             try {
+                Thread.sleep(2500); // Wait until the activity is foreground before opening HAL1.
                 MediaFormat format = MediaFormat.createVideoFormat("video/avc", 640, 480);
                 format.setInteger(MediaFormat.KEY_COLOR_FORMAT,
                         MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);

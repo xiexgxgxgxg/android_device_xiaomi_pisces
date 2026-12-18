@@ -1,0 +1,542 @@
+--- a/src/com/android/camera/VideoModule.java
++++ b/src/com/android/camera/VideoModule.java
+@@ -56,6 +56,9 @@
+ import android.view.KeyEvent;
+ import android.view.OrientationEventListener;
+ import android.view.SurfaceHolder;
++import android.graphics.Canvas;
++import android.graphics.Rect;
++import android.view.Surface;
+ import android.view.View;
+ import android.view.WindowManager;
+ import android.widget.Toast;
+@@ -844,7 +847,33 @@
+         return mIsInReviewMode;
+     }
+ 
++    private boolean mPiscesStopped;
++    private RuntimeException mPiscesStopError;
++
+     private void onStopVideoRecording() {
++        if (PISCES && mStopRecPending) return;
++        if (PISCES && mMediaRecorderRecording && !mPaused && !mPiscesStopped) {
++            mStopRecPending = true;
++            mUI.enableShutter(false);
++            final MediaRecorder recorder = mMediaRecorder;
++            recorder.setOnErrorListener(null);
++            recorder.setOnInfoListener(null);
++            stopPiscesRecordingPreview();
++            new Thread(() -> {
++                try {
++                    mTegra.stop();
++                } catch (RuntimeException error) {
++                    mPiscesStopError = error;
++                }
++                mHandler.post(() -> {
++                    mPiscesStopped = true;
++                    mStopRecPending = false;
++                    onStopVideoRecording();
++                    if (!mPaused) mUI.enableShutter(true);
++                });
++            }, "StopTegraRecorder").start();
++            return;
++        }
+         boolean recordFail = stopVideoRecording();
+         if (mIsVideoCaptureIntent) {
+             if (mQuickCapture) {
+@@ -1194,6 +1223,10 @@
+                     (double) mProfile.videoFrameWidth / mProfile.videoFrameHeight);
+             mDesiredPreviewWidth = optimalSize.width;
+             mDesiredPreviewHeight = optimalSize.height;
++        }
++        if (PISCES) {
++            mDesiredPreviewWidth = 640;
++            mDesiredPreviewHeight = 480;
+         }
+         mUI.setPreviewSize(mDesiredPreviewWidth, mDesiredPreviewHeight);
+         Log.v(TAG, "mDesiredPreviewWidth=" + mDesiredPreviewWidth +
+@@ -1639,6 +1672,95 @@
+                 mVideoFilename = null;
+             }
+         }
++    }
++
++    // This HAL never supplies CAMERA recording callbacks. Route its
++    // native preview buffers directly to the recorder's encoder surface.
++    private static final boolean PISCES = "pisces".equals(android.os.Build.DEVICE);
++    private Surface mPiscesSurface;
++    private TegraRecorder mTegra;
++    private int mPiscesOrientation;
++
++    private static class RecorderSurfaceHolder implements SurfaceHolder {
++        private final Surface mSurface;
++
++        RecorderSurfaceHolder(Surface surface) {
++            mSurface = surface;
++        }
++
++        @Override
++        public Surface getSurface() {
++            return mSurface;
++        }
++
++        @Override
++        public void addCallback(Callback callback) {
++        }
++
++        @Override
++        public void removeCallback(Callback callback) {
++        }
++
++        @Override
++        public boolean isCreating() {
++            return false;
++        }
++
++        @Override
++        public void setType(int type) {
++        }
++
++        @Override
++        public void setFixedSize(int width, int height) {
++        }
++
++        @Override
++        public void setSizeFromLayout() {
++        }
++
++        @Override
++        public void setFormat(int format) {
++        }
++
++        @Override
++        public void setKeepScreenOn(boolean screenOn) {
++        }
++
++        @Override
++        public Canvas lockCanvas() {
++            return null;
++        }
++
++        @Override
++        public Canvas lockCanvas(Rect dirty) {
++            return null;
++        }
++
++        @Override
++        public void unlockCanvasAndPost(Canvas canvas) {
++        }
++
++        @Override
++        public Rect getSurfaceFrame() {
++            return null;
++        }
++    }
++
++    private void startPiscesRecordingPreview() {
++        mPiscesSurface = mTegra.surface();
++        mCameraDevice.setPreviewDisplay(new RecorderSurfaceHolder(mPiscesSurface));
++        mCameraDevice.startPreview();
++        mPreviewing = true;
++    }
++
++    private void stopPiscesRecordingPreview() {
++        if (mPiscesSurface == null) return;
++        if (mCameraDevice != null && mPreviewing) {
++            mCameraDevice.stopPreview();
++            mPreviewing = false;
++        }
++        // The encoder owns this surface and releases it after draining.
++        mPiscesSurface = null;
+     }
+ 
+     private void setupMediaRecorderPreviewDisplay() {
+@@ -1719,8 +1841,14 @@
+         mMediaRecorder = new MediaRecorder();
+ 
+         // Unlock the camera object before passing it to media recorder.
+-        mCameraDevice.unlock();
+-        mMediaRecorder.setCamera(mCameraDevice.getCamera());
++        if (PISCES) {
++            stopPreview();
++            mProfile.videoFrameWidth = mParameters.getPreviewSize().width;
++            mProfile.videoFrameHeight = mParameters.getPreviewSize().height;
++        } else {
++            mCameraDevice.unlock();
++            mMediaRecorder.setCamera(mCameraDevice.getCamera());
++        }
+ 
+         String hfr = ParametersWrapper.getVideoHighFrameRate(mParameters);
+         String hsr =  mParameters.get(CameraSettings.KEY_VIDEO_HSR);
+@@ -1737,11 +1865,24 @@
+             Log.e(TAG, "Invalid hfr(" + hfr + ") or hsr(" + hsr + ")");
+         }
+ 
+-        mMediaRecorder.setVideoSource(MediaRecorder.VideoSource.CAMERA);
++        mMediaRecorder.setVideoSource(PISCES ? MediaRecorder.VideoSource.SURFACE
++                : MediaRecorder.VideoSource.CAMERA);
+ 
+         mProfile.videoCodec = mVideoEncoder;
+         mProfile.audioCodec = mAudioEncoder;
+         mProfile.duration = mMaxVideoDurationInMs;
++        if (PISCES) {
++            // Match the Tegra PCM capture clock. The old 8 kHz low profile
++            // gives AAC a much longer timeline than the camera.
++            mProfile.fileFormat = MediaRecorder.OutputFormat.MPEG_4;
++            mProfile.audioCodec = MediaRecorder.AudioEncoder.AAC;
++            mProfile.audioSampleRate = 48000;
++            mProfile.audioBitRate = 96000;
++            mProfile.audioChannels = 1;
++            mProfile.videoCodec = MediaRecorder.VideoEncoder.H264;
++            mProfile.videoBitRate = 2000000;
++            mProfile.videoFrameRate = 24;
++        }
+ 
+         if ((mProfile.audioCodec == MediaRecorder.AudioEncoder.AMR_NB) &&
+             !mCaptureTimeLapse && !isHFR) {
+@@ -1846,9 +1987,11 @@
+                 rotation = (info.orientation + mOrientation + mOrientationOffset) % 360;
+             }
+         }
++        mPiscesOrientation = rotation;
+         mMediaRecorder.setOrientationHint(rotation);
+-        setupMediaRecorderPreviewDisplay();
+-
++        if (!PISCES) setupMediaRecorderPreviewDisplay();
++
++        if (PISCES) return; // prepare the hardware encoder off the UI thread
+         try {
+             mMediaRecorder.prepare();
+         } catch (IOException e) {
+@@ -1875,6 +2018,13 @@
+ 
+     private void releaseMediaRecorder() {
+         Log.v(TAG, "Releasing media recorder.");
++        if (PISCES && mPreparingPisces != null && mMediaRecorder == mPreparingPisces) {
++            // The prepare completion owns release when pause cancels a pending start.
++            mPreparingPisces = null;
++            mMediaRecorder = null;
++            mStartRecPending = false;
++            releaseAudioFocus();
++        }
+         if (mMediaRecorder != null) {
+             cleanupEmptyFile();
+             mMediaRecorder.reset();
+@@ -2089,14 +2239,65 @@
+ 
+         requestAudioFocus();
+ 
++        if (PISCES) {
++            final MediaRecorder recorder = mMediaRecorder;
++            final TegraRecorder tegra = new TegraRecorder();
++            mTegra = tegra;
++            final String file = mVideoFilename;
++            final java.io.FileDescriptor fd = mVideoFileDescriptor == null ? null
++                    : mVideoFileDescriptor.getFileDescriptor();
++            mPreparingPisces = recorder;
++            new Thread(() -> {
++                try {
++                    tegra.prepare(file, fd, mPiscesOrientation, !mCaptureTimeLapse);
++                    if (mPreparingPisces != recorder) tegra.release();
++                    mHandler.post(() -> finishPiscesPrepare(recorder, true));
++                } catch (IOException | RuntimeException failure) {
++                    Log.e(TAG, "Unable to prepare Tegra recorder", failure);
++                    mHandler.post(() -> finishPiscesPrepare(recorder, false));
++                }
++            }, "PrepareTegraRecorder").start();
++            return true;
++        }
++        return startPreparedRecorder();
++    }
++
++    private volatile MediaRecorder mPreparingPisces;
++
++    private void finishPiscesPrepare(MediaRecorder recorder, boolean prepared) {
++        if (mPreparingPisces != recorder || mMediaRecorder != recorder) {
++            recorder.release();
++            return;
++        }
++        mPreparingPisces = null;
++        if (!prepared || mPaused || mCameraDevice == null) {
++            releaseMediaRecorder();
++            releaseAudioFocus();
++            mStartRecPending = false;
++            if (!mPaused && mCameraDevice != null) {
++                startPreview();
++                mUI.showUIafterRecording();
++            }
++            return;
++        }
++        recorder.setOnErrorListener(this);
++        recorder.setOnInfoListener(this);
++        if (!startPreparedRecorder()) mUI.showUIafterRecording();
++    }
++
++    private boolean startPreparedRecorder() {
+         try {
+-            mMediaRecorder.start(); // Recording is now started
++            if (PISCES) startPiscesRecordingPreview();
++            if (PISCES) mTegra.start();
++            else mMediaRecorder.start(); // Recording is now started
+         } catch (RuntimeException e) {
+             Toast.makeText(mActivity,"Could not start media recorder.\n Can't start video recording.", Toast.LENGTH_LONG).show();
++            if (PISCES) stopPiscesRecordingPreview();
+             releaseMediaRecorder();
+             releaseAudioFocus();
+             // If start fails, frameworks will not lock the camera for us.
+-            mCameraDevice.lock();
++            if (PISCES) startPreview();
++            else mCameraDevice.lock();
+             mStartRecPending = false;
+             return false;
+         }
+@@ -2110,16 +2311,20 @@
+ 
+         // The parameters might have been altered by MediaRecorder already.
+         // We need to force mCameraDevice to refresh before getting it.
+-        mCameraDevice.refreshParameters();
++        if (!PISCES) mCameraDevice.refreshParameters();
+         // The parameters may have been changed by MediaRecorder upon starting
+         // recording. We need to alter the parameters if we support camcorder
+         // zoom. To reduce latency when setting the parameters during zoom, we
+         // update mParameters here once.
+-        mParameters = mCameraDevice.getParameters();
++        if (!PISCES) mParameters = mCameraDevice.getParameters();
+ 
+         mUI.enableCameraControls(false);
+ 
+         mMediaRecorderRecording = true;
++        if (PISCES) {
++            Log.i(TAG, "Tegra recording started");
++            mUI.enableShutter(true);
++        }
+         mMediaRecorderPausing = false;
+         mUI.resetPauseButton();
+         mRecordingTotalTime = 0L;
+@@ -2175,6 +2380,7 @@
+         Log.v(TAG, "pauseVideoRecording");
+         mMediaRecorderPausing = true;
+         mRecordingTotalTime += SystemClock.uptimeMillis() - mRecordingStartTime;
++        if (PISCES) return;
+         mMediaRecorder.pause();
+     }
+ 
+@@ -2184,6 +2390,7 @@
+         mRecordingStartTime = SystemClock.uptimeMillis();
+         updateRecordingTime();
+         if (!ApiHelper.HAS_RESUME_SUPPORTED){
++            if (PISCES) return;
+             mMediaRecorder.start();
+         } else {
+             try {
+@@ -2196,6 +2403,7 @@
+     }
+ 
+     private boolean stopVideoRecording() {
++        if (PISCES && mStopRecPending) return false;
+         Log.v(TAG, "stopVideoRecording");
+         mStopRecPending = true;
+         mUI.setSwipingEnabled(true);
+@@ -2210,7 +2418,18 @@
+             try {
+                 mMediaRecorder.setOnErrorListener(null);
+                 mMediaRecorder.setOnInfoListener(null);
+-                mMediaRecorder.stop();
++                if (PISCES && mPiscesStopped) {
++                    mPiscesStopped = false;
++                    if (mPiscesStopError != null) {
++                        RuntimeException error = mPiscesStopError;
++                        mPiscesStopError = null;
++                        throw error;
++                    }
++                } else {
++                    if (PISCES) stopPiscesRecordingPreview();
++                    if (PISCES) mTegra.stop();
++                    else mMediaRecorder.stop();
++                }
+                 shouldAddToMediaStoreNow = true;
+                 mCurrentVideoFilename = mVideoFilename;
+                 Log.v(TAG, "stopVideoRecording: Setting current video filename: "
+@@ -2258,8 +2477,10 @@
+         releaseMediaRecorder();
+         releaseAudioFocus();
+         if (!mPaused) {
+-            mCameraDevice.lock();
+-            if (!ApiHelper.HAS_SURFACE_TEXTURE_RECORDING) {
++            if (!PISCES) mCameraDevice.lock();
++            if (PISCES) {
++                startPreview();
++            } else if (!ApiHelper.HAS_SURFACE_TEXTURE_RECORDING) {
+                 stopPreview();
+                 mUI.hideSurfaceView();
+                 // Switch back to use SurfaceTexture for preview.
+--- /dev/null
++++ b/src/com/android/camera/TegraRecorder.java
+@@ -0,0 +1,167 @@
++package com.android.camera;
++
++import android.media.AudioFormat;
++import android.media.AudioRecord;
++import android.media.MediaCodec;
++import android.media.MediaCodecInfo;
++import android.media.MediaFormat;
++import android.media.MediaMuxer;
++import android.media.MediaRecorder;
++import android.util.Log;
++import android.view.Surface;
++import java.io.FileDescriptor;
++import java.io.IOException;
++import java.nio.ByteBuffer;
++
++/** Drain the Tegra encoder directly. The legacy camera publishes only preview buffers. */
++final class TegraRecorder {
++    private static final String TAG = "TegraRecorder";
++    private static final int RATE = 48000;
++    private MediaCodec video, audio;
++    private MediaMuxer writer;
++    private AudioRecord mic;
++    private Surface input;
++    private volatile boolean stopping;
++    private volatile RuntimeException error;
++    private Thread worker;
++    private int videoTrack = -1, audioTrack = -1, frames;
++    private long firstVideo = -1, lastVideo, audioSamples, firstFrameNs;
++    private boolean writing;
++    private final MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
++
++    void prepare(String path, FileDescriptor fd, int orientation, boolean sound) throws IOException {
++        try {
++            writer = fd == null ? new MediaMuxer(path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
++                    : new MediaMuxer(fd, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
++            writer.setOrientationHint(orientation);
++            MediaFormat format = MediaFormat.createVideoFormat("video/avc", 640, 480);
++            format.setInteger(MediaFormat.KEY_COLOR_FORMAT,
++                    MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
++            format.setInteger(MediaFormat.KEY_BIT_RATE, 2000000);
++            format.setInteger(MediaFormat.KEY_FRAME_RATE, 24);
++            format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
++            video = MediaCodec.createByCodecName("OMX.Nvidia.h264.encoder");
++            video.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
++            input = video.createInputSurface();
++            video.start();
++            if (sound) {
++                MediaFormat a = MediaFormat.createAudioFormat("audio/mp4a-latm", RATE, 1);
++                a.setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC);
++                a.setInteger(MediaFormat.KEY_BIT_RATE, 96000);
++                audio = MediaCodec.createEncoderByType("audio/mp4a-latm");
++                audio.configure(a, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
++                audio.start();
++                int size = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO,
++                        AudioFormat.ENCODING_PCM_16BIT);
++                mic = new AudioRecord(MediaRecorder.AudioSource.CAMCORDER, RATE,
++                        AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
++                        Math.max(size * 4, 32768));
++                if (mic.getState() != AudioRecord.STATE_INITIALIZED) throw new IOException("mic");
++            }
++        } catch (IOException | RuntimeException failure) {
++            release();
++            throw failure;
++        }
++    }
++
++    Surface surface() { return input; }
++
++    void start() {
++        if (mic != null) mic.startRecording();
++        worker = new Thread(this::encode, "TegraMuxer");
++        worker.start();
++    }
++
++    private void encode() {
++        try {
++            while (!stopping) {
++                if (audio != null) {
++                    // The vendor capture HAL sometimes returns PCM faster than
++                    // real time. Pace AAC by samples and the monotonic clock.
++                    long elapsed = firstFrameNs == 0 ? 0 : (System.nanoTime() - firstFrameNs) / 1000;
++                    long pts = audioSamples * 1000000L / RATE;
++                    if (firstFrameNs == 0 || pts <= elapsed) {
++                        int idx = audio.dequeueInputBuffer(0);
++                        if (idx >= 0) {
++                            ByteBuffer buffer = audio.getInputBuffer(idx);
++                            buffer.clear();
++                            int len = mic.read(buffer, Math.min(2048, buffer.remaining()),
++                                    AudioRecord.READ_NON_BLOCKING);
++                            if (len < 0) throw new IllegalStateException("microphone read " + len);
++                            audio.queueInputBuffer(idx, 0, len, pts, 0);
++                            if (firstFrameNs != 0) audioSamples += len / 2;
++                        }
++                    }
++                    drain(audio, false, 0);
++                }
++                drain(video, true, 5000);
++            }
++            for (int i = 0; i < 8; i++) {
++                drain(video, true, 1000);
++                if (audio != null) drain(audio, false, 1000);
++            }
++            if (!writing || frames == 0) throw new IllegalStateException("no video samples");
++            writing = false;
++            writer.stop();
++            Log.i(TAG, "Saved AVC frames=" + frames + " durationUs=" + lastVideo);
++        } catch (RuntimeException failure) {
++            error = failure;
++            Log.e(TAG, "Recording failed", failure);
++        } finally {
++            release();
++        }
++    }
++
++    private void drain(MediaCodec codec, boolean isVideo, int wait) {
++        int index = codec.dequeueOutputBuffer(info, wait);
++        if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
++            int track = writer.addTrack(codec.getOutputFormat());
++            if (isVideo) videoTrack = track;
++            else audioTrack = track;
++            if (videoTrack >= 0 && (audio == null || audioTrack >= 0)) {
++                writer.start();
++                writing = true;
++            }
++        }
++        if (index < 0) return;
++        try {
++            if (!writing || info.size == 0 ||
++                    (info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) return;
++            if (isVideo) {
++                if (firstVideo < 0) {
++                    if ((info.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME) == 0) return;
++                    firstVideo = info.presentationTimeUs;
++                    firstFrameNs = System.nanoTime();
++                }
++                info.presentationTimeUs = Math.max(lastVideo + 1, info.presentationTimeUs - firstVideo);
++                lastVideo = info.presentationTimeUs;
++                frames++;
++            } else if (firstVideo < 0 || info.presentationTimeUs < 0) {
++                return;
++            }
++            writer.writeSampleData(isVideo ? videoTrack : audioTrack, codec.getOutputBuffer(index), info);
++        } finally {
++            codec.releaseOutputBuffer(index, false);
++        }
++    }
++
++    void stop() {
++        stopping = true;
++        if (worker == null) { release(); return; }
++        try { worker.join(6500); }
++        catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
++        if (worker.isAlive()) throw new IllegalStateException("encoder drain timed out");
++        if (error != null) throw error;
++    }
++
++    void release() {
++        if (mic != null) { mic.release(); mic = null; }
++        if (audio != null) { audio.release(); audio = null; }
++        if (video != null) { video.release(); video = null; }
++        if (input != null) { input.release(); input = null; }
++        if (writer != null) {
++            try { writer.release(); } catch (RuntimeException e) { Log.w(TAG, "muxer release", e); }
++            writer = null;
++        }
++    }
++}

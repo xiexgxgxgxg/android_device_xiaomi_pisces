@@ -40,6 +40,7 @@ git -C frameworks/native apply "$PWD/device/xiaomi/pisces/patches-18.1/framework
 git -C frameworks/base apply "$PWD/device/xiaomi/pisces/patches-18.1/frameworks-base.patch"
 git -C frameworks/av apply "$PWD/device/xiaomi/pisces/patches-18.1/frameworks-av.patch"
 git -C frameworks/libs/systemui apply "$PWD/device/xiaomi/pisces/patches-18.1/frameworks-libs-systemui.patch"
+git -C packages/apps/Snap apply "$PWD/device/xiaomi/pisces/patches-18.1/snap.patch"
 git -C hardware/ril apply "$PWD/device/xiaomi/pisces/patches-18.1/hardware-ril.patch"
 git -C hardware/interfaces apply "$PWD/device/xiaomi/pisces/patches-18.1/hardware-interfaces.patch"
 git -C hardware/broadcom/libbt apply "$PWD/device/xiaomi/pisces/patches-18.1/broadcom-libbt.patch"
