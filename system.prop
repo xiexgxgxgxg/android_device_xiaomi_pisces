@@ -14,8 +14,8 @@ debug.nfc.se=false
 #support dynamic resolution change property
 ro.streaming.video.drs=true
 
-# use glcomposer as the default compositor
-persist.tegra.compositor=glcomposer
+# The legacy glcomposer path crashes in EGL inside the composer service.
+persist.tegra.compositor=surfaceflinger
 
 # disable strictmode
 persist.sys.strictmode.disable=true
