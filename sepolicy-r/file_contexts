@@ -1,3 +1,7 @@
 /persist    u:object_r:rootfs:s0
 /(vendor|system/vendor)/bin/hw/android\.hardware\.gatekeeper@1\.0-service\.software    u:object_r:hal_gatekeeper_default_exec:s0
 /(vendor|system/vendor)/bin/hw/android\.hardware\.usb\.gadget@1\.0-service\.pisces    u:object_r:hal_usb_gadget_default_exec:s0
+/dev/nvmap                        u:object_r:gpu_device:s0
+/dev/nvhost-(ctrl|gr2d|gr3d)     u:object_r:gpu_device:s0
+/dev/tegra_dc_(0|ctrl)           u:object_r:graphics_device:s0
+/dev/tegra-throughput            u:object_r:graphics_device:s0
