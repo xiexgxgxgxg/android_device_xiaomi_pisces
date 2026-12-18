@@ -8,9 +8,10 @@
 #documentation without an express license agreement from NVIDIA Corporation
 #is strictly prohibited.
 
-import init.nv_dev_board.usb.rc
-import init.modem_${ro.boot.modem}.rc
-import init.quickboot.rc
+import /init.hdcp.rc
+import /init.nv_dev_board.usb.rc
+import /init.modem_${ro.boot.modem}.rc
+import /init.quickboot.rc
 
 on early-init
     # pisces: the aged battery cannot carry the full boot current; keep all
@@ -81,13 +82,10 @@ on fs
     mkdir /data/media 0770 media_rw media_rw
     chown media_rw media_rw /data/media
     chmod 0770 /data/media
-    exec /system/bin/sh /system/bin/mount_ext4.sh /dev/block/platform/sdhci-tegra.3/by-name/storage /data/media
 
-    exec /system/bin/sh /system/bin/upgrade_layout.sh
 
     mkdir /mnt/modem/data 0770 root radio
     mkdir /mnt/modem/data/factory 0770 root radio
-    exec /system/bin/conn_init -o
 
     chown system system /persist/serialno
     chmod 0400 /persist/serialno
@@ -98,7 +96,6 @@ on fs
 # The audience_fw service (see below) already loads it via vpcmd; do not add a
 # second loader, the two race on the ES325 and both fail.
 
-    # pisces: vold does not run yet; userdirs.sh creates the DE/CE dirs.
     mkdir /data/misc/wifi 0770 wifi wifi
     mkdir /data/misc/wifi/sockets 0770 wifi wifi
     mkdir /data/misc/wifi/firmware 0770 wifi wifi
@@ -130,7 +127,6 @@ on fs
     chown nfc nfc /data/nfc/param
 
 # Set up HDCP
-    import init.hdcp.rc
 
     rm /dev/sysmatdrv
 
@@ -219,25 +215,6 @@ on property:sys.usb.config=none
     setprop sys.usb.state ${sys.usb.config}
 
 on boot
-    # pisces: /storage/emulated here is the raw UDA mount, owned by root, so
-    # com.android.bluetooth cannot create its receive directory and OBEX aborts
-    # with "can't create base directory /storage/emulated/0/bluetooth".
-    # There is no sdcardfs/FUSE daemon here: /storage/emulated is a plain
-    # directory owned by media_rw 0770 and /storage/emulated/0 is a bind of
-    # /data/media/0 owned by root 0755, so apps (e.g. com.android.bluetooth,
-    # which only has the read-only sdcard_r group) cannot even traverse it and
-    # OBEX aborts with "can't create base directory".  Widen both until the
-    # proper per-app view exists.
-    chmod 0771 /storage/emulated
-    chmod 0777 /data/media/0
-    mkdir /storage/emulated/0/bluetooth 0777 media_rw media_rw
-    chmod 0777 /storage/emulated/0/bluetooth
-    # pisces: something recreates /data/media/0 with root:root 0755 after this
-    # point (MtpServer then fails every SendObject with EACCES on the storage
-    # root), so record the mode and re-apply it once the framework is up.
-    exec /system/bin/sh -c "echo boot /data/media/0=$(stat -c '%a %U:%G' /data/media/0) >> /cache/storage-mode.txt"
-    exec /system/bin/sh -c "echo boot /storage/emulated/0=$(stat -c '%a %U:%G' /storage/emulated/0) >> /cache/storage-mode.txt"
-
     # pisces: cap all cores and dim the panel during boot
     write /sys/devices/system/cpu/cpu1/cpufreq/scaling_max_freq 510000
     write /sys/devices/system/cpu/cpu2/cpufreq/scaling_max_freq 510000
@@ -260,13 +237,12 @@ on boot
 #Add end
 
 # bluetooth
-    exec /system/bin/conn_init -p
     # change back to bluetooth from system
-    chown bluetooth net_bt_stack /data/misc/bluetooth
+    chown bluetooth bluetooth /data/misc/bluetooth
 
     # UART device
     chmod 0660 /dev/ttyHS2
-    chown bluetooth net_bt_stack /dev/ttyHS2
+    chown bluetooth bluetooth /dev/ttyHS2
 
     # power up/down interface
     # pisces: init is neverallowed to write sysfs (AOSP neverallow init
@@ -275,13 +251,12 @@ on boot
     # ownership so the bluetooth user can open it.
     chmod 0660 /sys/class/rfkill/rfkill0/state
     chmod 0660 /sys/class/rfkill/rfkill0/type
-    chown bluetooth net_bt_stack /sys/class/rfkill/rfkill0/state
-    chown bluetooth net_bt_stack /sys/class/rfkill/rfkill0/type
+    chown bluetooth bluetooth /sys/class/rfkill/rfkill0/state
+    chown bluetooth bluetooth /sys/class/rfkill/rfkill0/type
 
     # bluetooth MAC address programming
-    chown bluetooth net_bt_stack ro.bt.bdaddr_path
-    chown bluetooth net_bt_stack /system/etc/bluetooth
-    chown bluetooth net_bt_stack /data/misc/bluetooth
+    chown bluetooth bluetooth /system/etc/bluetooth
+    chown bluetooth bluetooth /data/misc/bluetooth
     setprop ro.bt.bdaddr_path "/data/misc/bluetooth/bdaddr"
 
 # audio
@@ -632,7 +607,7 @@ service gps-daemon /system/bin/glgps_nvidiaTegra2android -c /system/etc/gps/gpsc
 #   umount /mnt/media_rw/usbdrive
 
 # Prepare TF service
-# import init.tf.rc
+# import /init.tf.rc
 
 # Enable NvCpuD, and set it to never poll config again
 on boot
@@ -765,46 +740,6 @@ service vendor.camera-provider-2-4 /vendor/bin/hw/android.hardware.camera.provid
     setenv PISCES_PROVIDER_INSTANCE legacy/0
     setenv PISCES_CAM_ID_BASE 0
     writepid /dev/cpuset/camera-daemon/tasks /dev/stune/top-app/tasks
-
-service vendor.camera-provider-2-4-front /vendor/bin/hw/android.hardware.camera.provider@2.4-service
-    class hal
-    user media
-    group audio camera system inet drmrpc mediadrm radio
-    ioprio rt 4
-    setenv LD_PRELOAD /system/lib/libpisces_camshim.so
-    setenv PISCES_CAM_ROLE front
-    setenv PISCES_PROVIDER_INSTANCE legacy/1
-    setenv PISCES_CAM_ID_BASE 1
-    writepid /dev/cpuset/camera-daemon/tasks /dev/stune/top-app/tasks
-
-on charger
-    # pisces: stock MIUI logic, straight from the MIUI 9 init.rc: put the CPU
-    # in the low power cluster, disable the touch controller, mount /system and
-    # let the vendor's chargeonlymode binary draw the charging animation and
-    # drive the RGB LED.  The binary itself lives in the ramdisk (/sbin), like
-    # in the stock ROM, so the charger UI does not depend on a successful
-    # /system mount; /system is still mounted because adbd (adb debugging in
-    # charger mode) and the lm3533 helper tools live there.
-    write /dev/kmsg "pisces-charger: entering charger mode"
-    setprop sys.usb.config adb
-    write /sys/kernel/cluster/immediate 1
-    write /sys/kernel/cluster/force 1
-    write /sys/kernel/cluster/active lp
-    write /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor userspace
-    write /sys/devices/system/cpu/cpu0/cpufreq/scaling_setspeed 51000
-    write /sys/class/input/input1/enabled 0
-    mount ext4 /dev/block/platform/sdhci-tegra.3/by-name/system /system wait ro barrier=1
-    write /dev/kmsg "pisces-charger: system mounted, starting charger UI"
-    class_start charger
-
-# pisces: the stock charger UI is Xiaomi's static chargeonlymode binary (it
-# draws the battery animation on /dev/graphics/fb0 and drives the RGB LED
-# through the lm3533 sysfs nodes).  Stock MIUI runs it from /sbin and does not
-# mark it critical: a charger UI that exits must not reboot the device.
-service charger /sbin/chargeonlymode
-    class charger
-    user root
-    group root
 
 # pisces: the 2013 camera HAL floods logcat with NvRmReg debug lines, which
 # rotates the 256K ring buffer within seconds and hides whatever the camera
@@ -979,8 +914,6 @@ on property:sys.boot_completed=1
 
     write /sys/block/mmcblk0/queue/scheduler cfq
     write /sys/devices/system/cpu/cpufreq/interactive/boost 0
-    exec /system/bin/pm grant net.tonyliu.mi3setting android.permission.ACCESS_FINE_LOCATION
-    exec /system/bin/pm grant net.tonyliu.mi3setting android.permission.ACCESS_LOCATION_EXTRA_COMMANDS
 
     # pisces: the Bluetooth APK is installed by the OTA on top of existing
     # data, so the default-permissions XML is not applied on upgrade and PBAP
@@ -1067,48 +1000,13 @@ on property:init.svc.logd=running
 on property:sys.boot_completed=1
     stop kmsglog
 
-# pisces: vold / the framework recreate /data/media/0 (root:root 0755) after
-# "on boot", which is exactly the storage root MtpServer writes into - every
-# host->phone transfer then failed with "Failed to create folder ...: Permission
-# denied" / SendObjectInfo GENERAL_ERROR.  Re-apply the wide mode once the
-# framework has settled; /storage/emulated/0 is the same inode, so one chmod
-# covers both names.
-on property:sys.boot_completed=1
-    chmod 0777 /data/media/0
-    chmod 0777 /storage/emulated/0
-    exec /system/bin/sh -c "echo boot_completed /data/media/0=$(stat -c '%a %U:%G' /data/media/0) >> /cache/storage-mode.txt"
-
-on post-fs-data
-    setprop vold.decrypt trigger_restart_framework
-
 on boot
-    setprop service.adb.root 1
     # pisces: install the default composition before the framework starts.
     # ffs needs adbd, so the boot composition is what starts it; the framework
     # replaces the composition later (it reads this property for mAdbEnabled).
     setprop persist.sys.usb.config mtp,adb
     setprop sys.usb.config mtp,adb
 
-service usbdebug /system/bin/sh /system/etc/usbdebug.sh
-    class core
-    user root
-    group root system
-    oneshot
-    disabled
-
-on post-fs-data
-    start usbdebug
-
-service userdirs /system/bin/sh /system/etc/userdirs.sh
-    class core
-    user root
-    group root system
-    oneshot
-    disabled
-
-on post-fs-data
-    exec /system/bin/sh -c "cat /proc/last_kmsg > /cache/last_kmsg.txt 2>/dev/null"
-    start userdirs
 
 # pisces: run vpcmd directly (no /system/bin/sh wrapper): init is not allowed to
 # execute shell under enforcing, which silently skipped the ES325 firmware

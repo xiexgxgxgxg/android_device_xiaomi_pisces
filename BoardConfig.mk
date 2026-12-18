@@ -43,17 +43,11 @@ BOARD_RECOVERYIMAGE_PARTITION_SIZE := 0x01000000
 BOARD_SYSTEMIMAGE_PARTITION_SIZE := 4294967296
 BOARD_USERDATAIMAGE_PARTITION_SIZE := 10716446720
 BOARD_CACHEIMAGE_PARTITION_SIZE    := 402653184
-BOARD_PERSISTIMAGE_PARTITION_SIZE  := 16777216
 BOARD_FLASH_BLOCK_SIZE             := 131072
 
 # Flags
-COMMON_GLOBAL_CFLAGS += -DADD_LEGACY_MEMORY_DEALER_CONSTRUCTOR_SYMBOL
-COMMON_GLOBAL_CFLAGS += -DNO_SECURE_DISCARD
-TARGET_SPECIFIC_HEADER_PATH := $(LOCAL_PATH)/include
-TARGET_ENABLE_NON_PIE_SUPPORT := true
 
 # logd
-TARGET_USES_LOGD := false
 
 # netd: on the 3.4 kernel the gateway of a route is resolved through the main
 # table (the kernel only creates connected routes there), so netd has to install
@@ -68,7 +62,7 @@ TARGET_KERNEL_SOURCE := kernel/xiaomi/pisces
 TARGET_KERNEL_CONFIG := tegra11_pisces_user_defconfig
 TARGET_KERNEL_ARCH := arm
 TARGET_KERNEL_CROSS_COMPILE_PREFIX := arm-linux-androideabi-
-KERNEL_TOOLCHAIN := $(CURDIR)/prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9/bin
+KERNEL_TOOLCHAIN := $(abspath prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9/bin)
 BOARD_KERNEL_IMAGE_NAME := zImage
 
 # Power
@@ -77,7 +71,6 @@ BOARD_KERNEL_IMAGE_NAME := zImage
 # Audio
 # pisces: A9 uses the XML audio policy configuration
 USE_XML_AUDIO_POLICY_CONF := 1
-COMMON_GLOBAL_CFLAGS += -DHAVE_MIUI_AUDIO_BLOB -DHAVE_PRE_LOLLIPOP_AUDIO_BLOB
 TARGET_NEED_CUTILS_LIST_SYMBOLS := 1
 # TARGET_LDPRELOAD removed for bring-up (CM12-era shims)
 
@@ -98,31 +91,6 @@ TARGET_RECOVERY_FSTAB            := $(LOCAL_PATH)/recovery/recovery.fstab
 RECOVERY_FSTAB_VERSION           := 2
 TARGET_RECOVERY_PIXEL_FORMAT     := "RGBX_8888"
 BOARD_HAS_NO_SELECT_BUTTON       := true
-
-# TWRP recovery
-RECOVERY_SDCARD_ON_DATA          := true
-RECOVERY_GRAPHICS_USE_LINELENGTH := true
-DEVICE_RESOLUTION                := 1080x1920
-TW_CUSTOM_BATTERY_PATH           := /sys/class/power_supply/max170xx_battery
-TW_BRIGHTNESS_PATH               := /sys/class/backlight/lm3533-backlight0/brightness
-TW_SECONDARY_BRIGHTNESS_PATH     := /sys/class/backlight/lm3533-backlight1/brightness
-TW_INCLUDE_CRYPTO                := true
-TW_USE_BUSYBOX                   := true
-TW_DEFAULT_LANGUAGE := zh_CN
-TW_EXTRA_LANGUAGES := true
-TW_ADDITIONAL_RES := \
-	$(LOCAL_PATH)/recovery/twres/mount_ext4.sh \
-
-TW_RECOVERY_ADDITIONAL_RELINK_FILES := \
-    $(CURDIR)/out/target/product/pisces/system/bin/resize2fs \
-    $(CURDIR)/out/target/product/pisces/system/bin/dumpe2fs \
-
-TARGET_RECOVERY_DEVICE_MODULES += \
-    auto-mkfs \
-    dualboot \
-    init.recovery.pisces.rc \
-    repartition \
-    twrp.fstab \
 
 # ril
 #BOARD_PROVIDES_LIBRIL:= true
@@ -163,49 +131,13 @@ WIFI_DRIVER_MODULE_DEVICE        := bcmdhd
 NETD_DISABLE_MULTIUSER_VPN := true
 
 # Sensors
-COMMON_GLOBAL_CFLAGS += -DHAVE_MIUI_SENSORS_BLOB
 
-# SELinux
-BOARD_KERNEL_CMDLINE += androidboot.selinux=enforcing
-BOARD_SEPOLICY_DIRS += $(LOCAL_PATH)/sepolicy
-# The 3.4 kernel's policy parser tops out at POLICYDB_VERSION_ROLETRANS (26);
-# Android 9's default is 30.  Build the policy for v26 and keep the xperm
-# statements stripped (see the v26 handover notes).
-POLICYVERS := 26
-
-# The NVIDIA camera blobs (libFaceProc.so et al.) are built with text
-# relocations and need execute permission on a private writable mapping
-# (execmod).  That is only permitted by public/domain.te when the platform is
-# declared as needing text relocations; without this switch the
-# "allow hal_camera_default system_file:file execmod" rule in
-# system/sepolicy/vendor/hal_camera_default.te breaks the neverallow check.
+# Use Android 11 platform policy and generate contexts at build time.
+BOARD_KERNEL_CMDLINE += androidboot.selinux=enforcing androidboot.init_fatal_reboot_target=recovery
 TARGET_NEEDS_PLATFORM_TEXT_RELOCATIONS := true
-
-# The list below is order dependent
-#BOARD_SEPOLICY_UNION := \
-    file_contexts \
-    genfs_contexts \
-    app.te \
-    bdaddwriter.te \
-    device.te \
-    drmserver.te \
-    init_shell.te \
-    file.te \
-    sensors_config.te \
-    zygote.te \
-    healthd.te \
-    ueventd.te
-
-BOARD_KERNEL_CMDLINE += loglevel=8 ignore_loglevel keep_bootcon
-
-# HIDL device manifest
-DEVICE_MANIFEST_FILE := device/xiaomi/pisces/manifest.xml
-
-# frameworks/av overlay: the camera service changes live in this device tree
-# (av-overlay/) and are copied over the upstream sources at configure time, so
-# a plain "repo sync" followed by a build still produces our ROM.
-PISCES_AV_OVERLAY := $(LOCAL_PATH)/av-overlay
-PISCES_AV_OVERLAY_COPIED := $(shell $(PISCES_AV_OVERLAY)/apply.sh $(TOPDIR))
-ifneq ($(strip $(PISCES_AV_OVERLAY_COPIED)),)
-$(warning $(PISCES_AV_OVERLAY_COPIED))
-endif
+BOARD_ROOT_EXTRA_FOLDERS += persist
+BOARD_USE_LEGACY_MMAP := true
+BUILD_BROKEN_ELF_PREBUILT_PRODUCT_COPY_FILES := true
+TARGET_KERNEL_ADDITIONAL_FLAGS := HOSTCFLAGS="-fcommon -fuse-ld=lld"
+DEVICE_MANIFEST_FILE := $(LOCAL_PATH)/manifest.xml
+POLICYVERS := 26

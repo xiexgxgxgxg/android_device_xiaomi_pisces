@@ -1,6 +1,6 @@
 # android_device_xiaomi_pisces
 
-Device tree for the Xiaomi Mi 3 TD (codename **pisces**), LineageOS 16.0.
+Device tree for the Xiaomi Mi 3 TD (codename **pisces**), LineageOS 18.1.
 
 ## Hardware
 
@@ -25,4 +25,39 @@ This repository is the device tree itself: BoardConfig, device makefiles, init,
 overlays and HAL configuration.
 Companion repositories: `android_vendor_xiaomi_pisces` (blobs),
 `android_hardware_nvidia` (HALs), `android_kernel_xiaomi_pisces` (kernel).
-Active development branch: `lineage-16.0` (Android 9).
+Active development branch: `lineage-18.1` (Android 11).
+
+## Engineering build
+
+Use a LineageOS 18.1 checkout with the four lineage-18.1 repositories at
+device/xiaomi/pisces, hardware/nvidia, kernel/xiaomi/pisces and vendor/xiaomi/pisces.
+Avoid including other devices that unconditionally define the same HALs.
+From the source root, apply the device-scoped policy patch once and build.
+
+```sh
+git -C system/sepolicy apply "$PWD/device/xiaomi/pisces/patches-18.1/system-sepolicy.patch"
+source build/envsetup.sh
+lunch lineage_pisces-eng
+m bacon
+```
+
+Linux 3.4.113 accepts policy version 26. The compatibility patch removes the
+unsupported ioctl xperm rules (including their matching xperm assertions)
+from generated policy on pisces. Normal SELinux permissions and neverallow
+checks remain. This limits security compared with Android 11 on a newer kernel.
+Treat this as an engineering port. Boot, RIL, cameras and graphics need device
+testing. The old Android 9 overlays and patch collections are historical.
+Do not copy them over Android 11 platform sources.
+
+## Storage
+
+The system image needs a 4096 MiB APP partition. The stock 28-entry layout
+has a separate STO partition. Both the expansion and stock-layout restore
+erase system, cache, data and internal storage. They do not restore files.
+Back up the GPT and all partitions off-device and verify hashes first.
+The tools directory contains an offline GPT converter and a Python 3 generator
+for a pair of device-bound TWRP installers. Run make_layout_zips.py with the
+original sgdisk backup, recovery serial and an output directory. Never share
+the resulting personal ZIPs or any raw images. Install from /tmp or USB OTG
+and reboot into recovery manually to check the new layout before installing
+a ROM. Reapplying a ZIP to its target layout does nothing, including formatting.

@@ -1,0 +1,11 @@
+diff --git a/definitions.mk b/definitions.mk
+index 2ecdbdc5f..03d064ded 100644
+--- a/definitions.mk
++++ b/definitions.mk
+@@ -16,5 +16,6 @@ $(hide) $(M4) --fatal-warnings $(PRIVATE_ADDITIONAL_M4DEFS) \
+ 	-D target_requires_insecure_execmem_for_swiftshader=$(PRODUCT_REQUIRES_INSECURE_EXECMEM_FOR_SWIFTSHADER) \
+ 	$(PRIVATE_TGT_RECOVERY) \
+ 	-s $(PRIVATE_POLICY_FILES) > $@
++	$(if $(filter pisces,$(TARGET_DEVICE)),$(if $(filter 26,$(POLICYVERS)),$(hide) sed -i -f device/xiaomi/pisces/tools/policy26.sed $@))
+ endef
+ .KATI_READONLY := transform-policy-to-conf

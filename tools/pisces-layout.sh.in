@@ -1,0 +1,90 @@
+#!/sbin/sh
+# Generated for one specific 16 GB pisces disk. No device data in this template.
+set -eu
+export PATH=/sbin:/system/bin
+umask 077
+mode=$1
+out=$2
+say() { printf 'ui_print %s\nui_print\n' "$*" >"/proc/self/fd/$out"; }
+fail() { say "STOP - $*"; exit 1; }
+partition_digest() { sha256sum "$1" | cut -d' ' -f1; }
+[ "$(getprop ro.product.device)" = pisces ] || fail "wrong device"
+[ "$(getprop ro.serialno)" = "@SERIAL@" ] || fail "different handset"
+[ -n "$(getprop ro.twrp.version)" ] || fail "TWRP required"
+[ "$(cat /sys/class/block/mmcblk0/size)" = 30777344 ] || fail "wrong disk size"
+[ "$(cat /sys/class/block/mmcblk0/queue/logical_block_size)" = 512 ] || fail "sector size"
+[ "$(cat /sys/class/power_supply/max170xx_battery/capacity)" -ge 50 ] || fail "charge to 50%"
+for tool in toybox cmp base64 sha256sum blockdev e2fsck mke2fs sgdisk sync; do
+    command -v "$tool" >/dev/null || fail "missing $tool"
+done
+work=$(mktemp -d /tmp/pisces.XXXXXX)
+cd "$work"
+say "pisces @TITLE@ - wipes both systems, cache, data and internal storage"
+case "$mode" in
+    rehearse) disk=/tmp/pisces-simulation.img; [ -f "$disk" ] && [ ! -L "$disk" ] || exit 1 ;;
+    2|3) disk=/dev/block/mmcblk0; [ -b "$disk" ] || exit 1 ;;
+    *) fail "invalid interface" ;;
+esac
+snapshot() {
+    toybox dd if="$disk" of=primary bs=512 skip=1 count=8 status=none
+    toybox dd if="$disk" of=secondary bs=512 skip=30777311 count=7 status=none
+    toybox dd if="$disk" bs=512 skip=30777343 count=1 status=none >>secondary
+}
+snapshot
+if [ "$(partition_digest primary)" = "@NEWH@" ] && [ "$(partition_digest secondary)" = "@NEWT@" ]; then
+    say "Already at target layout. No writes or formatting."
+    exit 0
+fi
+check_original() {
+    [ "$(partition_digest primary)" = "@OLDH@" ] && [ "$(partition_digest secondary)" = "@OLDT@" ] || fail "source GPT mismatch"
+}
+check_original
+printf '%s' '@HEAD@' | base64 -d >newh
+printf '%s' '@TAIL@' | base64 -d >newt
+[ "$(partition_digest newh)" = "@NEWH@" ] && [ "$(partition_digest newt)" = "@NEWT@" ] || fail "invalid payload"
+unmount_all() {
+    for m in /sdcard /storage/emulated /system_root /system /cache /data; do umount "$m" 2>/dev/null || true; done
+    sync
+    [ -z "$(grep mmcblk /proc/mounts)" ] || fail "unmount partitions and install from /tmp or OTG"
+}
+if [ "$mode" != rehearse ]; then
+    say "Keep USB and power connected. Do not reboot during update."
+    sleep 5
+    unmount_all
+    blockdev --rereadpt "$disk" || fail "disk busy, use /tmp or OTG"
+    snapshot
+    check_original
+fi
+say "Writing backup GPT and verifying before updating primary"
+toybox dd if=newt of="$disk" bs=512 skip=5 seek=30777316 count=2 conv=notrunc,fsync status=none
+toybox dd if=newt of="$disk" bs=512 skip=7 seek=30777343 count=1 conv=notrunc,fsync status=none
+snapshot
+cmp secondary newt || fail "backup GPT readback"
+[ "$(partition_digest primary)" = "@OLDH@" ] || fail "primary changed"
+toybox dd if=newh of="$disk" bs=512 skip=6 seek=7 count=2 conv=notrunc,fsync status=none
+toybox dd if=newh of="$disk" bs=512 seek=1 count=1 conv=notrunc,fsync status=none
+sync
+snapshot
+cmp primary newh && cmp secondary newt || fail "GPT readback"
+if [ "$mode" = rehearse ]; then say "REHEARSAL OK"; exit 0; fi
+sgdisk --verify "$disk" >verify.log 2>&1
+grep -q 'No problems found' verify.log || fail "GPT validation failed"
+blockdev --rereadpt "$disk" || fail "reboot TWRP, verify partitions before manual format"
+sleep 2
+check_part() {
+    p=/sys/class/block/mmcblk0p$1
+    [ "$(cat "$p/start")" = "$2" ] && [ "$(cat "$p/size")" = "$3" ] && grep -qx "PARTNAME=$4" "$p/uevent" || fail "unexpected p$1"
+}
+@CHECK@
+unmount_all
+format_partition() {
+    dev=/dev/block/mmcblk0p$1
+    [ -b "$dev" ] && [ ! -L "$dev" ] || fail "bad block device"
+    [ -z "$(grep mmcblk /proc/mounts)" ] || fail "partition remounted"
+    say "Creating ext4 on $2 (p$1)"
+    mke2fs -F -t ext4 -b 4096 -E nodiscard -L "$2" "$dev" >"mkfs-$1.log" 2>&1 || fail "mkfs p$1 failed"
+    sync
+    e2fsck -fn "$dev" >"fsck-$1.log" 2>&1 || fail "fsck p$1 failed"
+}
+@FORMAT@
+say "DONE - reboot to TWRP before installing a ROM."
