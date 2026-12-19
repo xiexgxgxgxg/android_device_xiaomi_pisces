@@ -551,3 +551,13 @@ diff --git a/src/com/android/camera/PhotoModule.java b/src/com/android/camera/Ph
          closeCamera();
 +        if (PISCES) SystemClock.sleep(3500);
          mUI.collapseCameraControls();
+
+diff --git a/src/com/android/camera/VideoModule.java b/src/com/android/camera/VideoModule.java
+--- a/src/com/android/camera/VideoModule.java
++++ b/src/com/android/camera/VideoModule.java
+@@ -3116,6 +3116,7 @@
+         setCameraId(mCameraId);
+ 
+         closeCamera();
++        if (PISCES) SystemClock.sleep(3500);
+         mUI.collapseCameraControls();
