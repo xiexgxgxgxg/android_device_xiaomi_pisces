@@ -138,3 +138,74 @@ index 878761b07..2b8e0db5f 100644
  }
  
  status_t SurfaceFlinger::captureScreenCommon(RenderArea& renderArea,
+--- a/services/surfaceflinger/DisplayHardware/FramebufferSurface.h
++++ b/services/surfaceflinger/DisplayHardware/FramebufferSurface.h
+@@ -108,4 +108,10 @@
+     int mPreviousBufferSlot;
+     sp<GraphicBuffer> mPreviousBuffer;
++
++    // One extra scanout interval on pisces without a retire fence.
++    bool mGuardScanout = false;
++    int mHeldSlot = -1;
++    sp<GraphicBuffer> mHeldBuffer;
++    uint32_t mGuardedPresents = 0;
+ };
+
+--- a/services/surfaceflinger/DisplayHardware/FramebufferSurface.cpp
++++ b/services/surfaceflinger/DisplayHardware/FramebufferSurface.cpp
+@@ -25,4 +25,5 @@
+
+ #include <errno.h>
++#include <cutils/properties.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+@@ -82,6 +83,11 @@
+             limitFramebufferSize(activeConfig->getWidth(), activeConfig->getHeight());
+     mConsumer->setDefaultBufferSize(limitedSize.width, limitedSize.height);
+-    mConsumer->setMaxAcquiredBufferCount(
+-            SurfaceFlinger::maxFrameBufferAcquiredBuffers - 1);
++    char board[PROPERTY_VALUE_MAX];
++    property_get("ro.hardware", board, "");
++    mGuardScanout = !strcmp(board, "pisces") &&
++            property_get_bool("debug.pisces.guard_scanout", true);
++    int count = SurfaceFlinger::maxFrameBufferAcquiredBuffers - 1;
++    if (mGuardScanout && count < 2) count = 2;
++    if (mConsumer->setMaxAcquiredBufferCount(count) != NO_ERROR) mGuardScanout = false;
+ }
+
+@@ -166,8 +172,26 @@
+
+ void FramebufferSurface::onFrameCommitted() {
++    Mutex::Autolock lock(mMutex);
+     if (mHasPendingRelease) {
+         sp<Fence> fence = mHwc.getPresentFence(mDisplayId);
++        // A fence-less HWC1 set can return while the panel is still
++        // scanning the old target. Keep its slot acquired until the
++        // following target is committed. A valid fence retains precedence.
++        if (mHeldBuffer != nullptr) {
++            status_t err = releaseBufferLocked(mHeldSlot, mHeldBuffer);
++            ALOGE_IF(err != NO_ERROR, "scanout release failed: %d", err);
++            mHeldBuffer.clear();
++            mHeldSlot = BufferQueue::INVALID_BUFFER_SLOT;
++        }
++        if (mGuardScanout && !fence->isValid()) {
++            mHeldSlot = mPreviousBufferSlot;
++            mHeldBuffer = mPreviousBuffer;
++            ++mGuardedPresents;
++            mPreviousBuffer.clear();
++            mHasPendingRelease = false;
++            return;
++        }
+         if (fence->isValid()) {
+-            status_t result = addReleaseFence(mPreviousBufferSlot,
++            status_t result = addReleaseFenceLocked(mPreviousBufferSlot,
+                     mPreviousBuffer, fence);
+             ALOGE_IF(result != NO_ERROR, "onFrameCommitted: failed to add the"
+@@ -208,4 +232,7 @@
+                         dataspaceDetails(static_cast<android_dataspace>(mDataSpace)).c_str(),
+                         mDataSpace);
++    if (mGuardScanout) {
++        result.appendFormat("  pisces scanout hold: %u, slot=%d\n", mGuardedPresents, mHeldSlot);
++    }
+     ConsumerBase::dumpLocked(result, "   ");
+ }
