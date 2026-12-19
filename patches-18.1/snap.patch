@@ -55,7 +55,7 @@
          }
          mUI.setPreviewSize(mDesiredPreviewWidth, mDesiredPreviewHeight);
          Log.v(TAG, "mDesiredPreviewWidth=" + mDesiredPreviewWidth +
-@@ -1639,6 +1672,95 @@
+@@ -1639,6 +1672,96 @@
                  mVideoFilename = null;
              }
          }
@@ -66,6 +66,7 @@
 +    private static final boolean PISCES = "pisces".equals(android.os.Build.DEVICE);
 +    private Surface mPiscesSurface;
 +    private TegraRecorder mTegra;
++    private boolean mWaitingForAvc;
 +    private int mPiscesOrientation;
 +
 +    private static class RecorderSurfaceHolder implements SurfaceHolder {
@@ -151,7 +152,7 @@
      }
  
      private void setupMediaRecorderPreviewDisplay() {
-@@ -1719,8 +1841,14 @@
+@@ -1719,8 +1842,14 @@
          mMediaRecorder = new MediaRecorder();
  
          // Unlock the camera object before passing it to media recorder.
@@ -168,7 +169,7 @@
  
          String hfr = ParametersWrapper.getVideoHighFrameRate(mParameters);
          String hsr =  mParameters.get(CameraSettings.KEY_VIDEO_HSR);
-@@ -1737,11 +1865,24 @@
+@@ -1737,11 +1866,24 @@
              Log.e(TAG, "Invalid hfr(" + hfr + ") or hsr(" + hsr + ")");
          }
  
@@ -194,7 +195,7 @@
  
          if ((mProfile.audioCodec == MediaRecorder.AudioEncoder.AMR_NB) &&
              !mCaptureTimeLapse && !isHFR) {
-@@ -1846,9 +1987,11 @@
+@@ -1846,9 +1988,11 @@
                  rotation = (info.orientation + mOrientation + mOrientationOffset) % 360;
              }
          }
@@ -208,7 +209,7 @@
          try {
              mMediaRecorder.prepare();
          } catch (IOException e) {
-@@ -1875,6 +2018,13 @@
+@@ -1875,6 +2019,13 @@
  
      private void releaseMediaRecorder() {
          Log.v(TAG, "Releasing media recorder.");
@@ -222,7 +223,7 @@
          if (mMediaRecorder != null) {
              cleanupEmptyFile();
              mMediaRecorder.reset();
-@@ -2089,14 +2239,65 @@
+@@ -2089,14 +2240,65 @@
  
          requestAudioFocus();
  
@@ -290,7 +291,13 @@
              mStartRecPending = false;
              return false;
          }
-@@ -2110,16 +2311,20 @@
+@@ -2105,21 +2307,26 @@
+
+         // Make sure the video recording has started before announcing
+         // this in accessibility.
+-        AccessibilityUtils.makeAnnouncement(mUI.getShutterButton(),
++        if (!PISCES) AccessibilityUtils.makeAnnouncement(mUI.getShutterButton(),
+                 mActivity.getString(R.string.video_recording_started));
  
          // The parameters might have been altered by MediaRecorder already.
          // We need to force mCameraDevice to refresh before getting it.
@@ -307,13 +314,14 @@
  
          mMediaRecorderRecording = true;
 +        if (PISCES) {
-+            Log.i(TAG, "Tegra recording started");
++            mWaitingForAvc = true;
++            Log.i(TAG, "Waiting for first Tegra video sample");
 +            mUI.enableShutter(true);
 +        }
          mMediaRecorderPausing = false;
          mUI.resetPauseButton();
          mRecordingTotalTime = 0L;
-@@ -2175,6 +2380,7 @@
+@@ -2175,6 +2382,7 @@
          Log.v(TAG, "pauseVideoRecording");
          mMediaRecorderPausing = true;
          mRecordingTotalTime += SystemClock.uptimeMillis() - mRecordingStartTime;
@@ -321,7 +329,7 @@
          mMediaRecorder.pause();
      }
  
-@@ -2184,6 +2390,7 @@
+@@ -2184,6 +2392,7 @@
          mRecordingStartTime = SystemClock.uptimeMillis();
          updateRecordingTime();
          if (!ApiHelper.HAS_RESUME_SUPPORTED){
@@ -329,7 +337,7 @@
              mMediaRecorder.start();
          } else {
              try {
-@@ -2196,6 +2403,7 @@
+@@ -2196,6 +2405,7 @@
      }
  
      private boolean stopVideoRecording() {
@@ -337,7 +345,7 @@
          Log.v(TAG, "stopVideoRecording");
          mStopRecPending = true;
          mUI.setSwipingEnabled(true);
-@@ -2210,7 +2418,18 @@
+@@ -2210,7 +2420,18 @@
              try {
                  mMediaRecorder.setOnErrorListener(null);
                  mMediaRecorder.setOnInfoListener(null);
@@ -357,7 +365,7 @@
                  shouldAddToMediaStoreNow = true;
                  mCurrentVideoFilename = mVideoFilename;
                  Log.v(TAG, "stopVideoRecording: Setting current video filename: "
-@@ -2258,8 +2477,10 @@
+@@ -2258,8 +2479,10 @@
          releaseMediaRecorder();
          releaseAudioFocus();
          if (!mPaused) {
@@ -370,9 +378,38 @@
                  stopPreview();
                  mUI.hideSurfaceView();
                  // Switch back to use SurfaceTexture for preview.
+@@ -2364,6 +2587,28 @@
+             return;
+         }
+
++        // HAL1 can take several seconds to start the new preview surface.
++        // Keep the stop control available while waiting for a muxed keyframe.
++        if (PISCES && mWaitingForAvc) {
++            if (mStopRecPending || mPaused) return;
++            long first = mTegra.firstSampleMs();
++            if (first == 0) {
++                if (mTegra.failed() || SystemClock.uptimeMillis() - mRecordingStartTime > 25000) {
++                    Log.e(TAG, "No Tegra keyframe before timeout");
++                    onStopVideoRecording();
++                    return;
++                }
++                mUI.setRecordingTime("…");
++                mHandler.sendEmptyMessageDelayed(UPDATE_RECORD_TIME, 150);
++                return;
++            }
++            mWaitingForAvc = false;
++            Log.i(TAG, "Tegra recording started, first sample after "
++                    + (first - mRecordingStartTime) + " ms");
++            mRecordingStartTime = first;
++            AccessibilityUtils.makeAnnouncement(mUI.getShutterButton(),
++                    mActivity.getString(R.string.video_recording_started));
++        }
+         long now = SystemClock.uptimeMillis();
+         long delta = now - mRecordingStartTime + mRecordingTotalTime;
+
 --- /dev/null
 +++ b/src/com/android/camera/TegraRecorder.java
-@@ -0,0 +1,170 @@
+@@ -0,0 +1,174 @@
 +package com.android.camera;
 +
 +import android.media.AudioFormat;
@@ -402,6 +439,9 @@
 +    private int videoTrack = -1, audioTrack = -1, frames;
 +    private long firstVideo = -1, lastVideo, audioSamples, audioFrames;
 +    private boolean writing;
++    private volatile long firstSampleMs;
++    long firstSampleMs() { return firstSampleMs; }
++    boolean failed() { return error != null; }
 +    private final MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
 +
 +    void prepare(String path, FileDescriptor fd, int orientation, boolean sound) throws IOException {
@@ -518,6 +558,7 @@
 +                info.presentationTimeUs = audioFrames++ * 1024L * 1000000L / RATE;
 +            }
 +            writer.writeSampleData(isVideo ? videoTrack : audioTrack, codec.getOutputBuffer(index), info);
++            if (isVideo && frames == 1) firstSampleMs = android.os.SystemClock.uptimeMillis();
 +        } finally {
 +            codec.releaseOutputBuffer(index, false);
 +        }
