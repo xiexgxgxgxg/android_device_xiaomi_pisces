@@ -50,8 +50,8 @@
              mDesiredPreviewHeight = optimalSize.height;
 +        }
 +        if (PISCES) {
-+            mDesiredPreviewWidth = 640;
-+            mDesiredPreviewHeight = 480;
++            mDesiredPreviewWidth = 1024;
++            mDesiredPreviewHeight = 576;
          }
          mUI.setPreviewSize(mDesiredPreviewWidth, mDesiredPreviewHeight);
          Log.v(TAG, "mDesiredPreviewWidth=" + mDesiredPreviewWidth +
@@ -188,8 +188,8 @@
 +            mProfile.audioBitRate = 96000;
 +            mProfile.audioChannels = 1;
 +            mProfile.videoCodec = MediaRecorder.VideoEncoder.H264;
-+            mProfile.videoBitRate = 2000000;
-+            mProfile.videoFrameRate = 24;
++            mProfile.videoBitRate = 5000000;
++            mProfile.videoFrameRate = 30;
 +        }
  
          if ((mProfile.audioCodec == MediaRecorder.AudioEncoder.AMR_NB) &&
@@ -409,11 +409,11 @@
 +            writer = fd == null ? new MediaMuxer(path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
 +                    : new MediaMuxer(fd, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
 +            writer.setOrientationHint(orientation);
-+            MediaFormat format = MediaFormat.createVideoFormat("video/avc", 640, 480);
++            MediaFormat format = MediaFormat.createVideoFormat("video/avc", 1024, 576);
 +            format.setInteger(MediaFormat.KEY_COLOR_FORMAT,
 +                    MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
-+            format.setInteger(MediaFormat.KEY_BIT_RATE, 2000000);
-+            format.setInteger(MediaFormat.KEY_FRAME_RATE, 24);
++            format.setInteger(MediaFormat.KEY_BIT_RATE, 5000000);
++            format.setInteger(MediaFormat.KEY_FRAME_RATE, 30);
 +            format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
 +            video = MediaCodec.createByCodecName("OMX.Nvidia.h264.encoder");
 +            video.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);

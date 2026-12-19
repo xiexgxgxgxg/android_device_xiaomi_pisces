@@ -44,6 +44,8 @@ public class MainActivity extends Activity {
 
         if ("audio".equals(mode)) {
             testSpeaker();
+        } else if ("native".equals(mode)) {
+            testVideo(getIntent().getIntExtra("id", 0));
         } else if ("avc".equals(mode)) {
             testAvc(getIntent().getIntExtra("id", 0));
         } else if ("led".equals(mode) || "notify".equals(mode)) {
@@ -87,6 +89,64 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    private void testVideo(int id) {
+        android.view.SurfaceView view = new android.view.SurfaceView(this);
+        setContentView(view);
+        new Thread(() -> {
+            android.hardware.Camera camera = null;
+            android.media.MediaRecorder recorder = null;
+            java.io.File clip = null;
+            try {
+                Thread.sleep(3000);
+                camera = android.hardware.Camera.open(id);
+                android.hardware.Camera.Parameters p = camera.getParameters();
+                p.setPreviewSize(1024, 576);
+                p.set("video-size", "1920x1080");
+                p.setRecordingHint(true);
+                camera.setParameters(p);
+                camera.setPreviewDisplay(view.getHolder());
+                camera.startPreview();
+                Thread.sleep(2000);
+                camera.unlock();
+                recorder = new android.media.MediaRecorder();
+                recorder.setCamera(camera);
+                recorder.setVideoSource(android.media.MediaRecorder.VideoSource.CAMERA);
+                recorder.setOutputFormat(android.media.MediaRecorder.OutputFormat.MPEG_4);
+                recorder.setVideoSize(1920, 1080);
+                recorder.setVideoFrameRate(30);
+                recorder.setVideoEncodingBitRate(14000000);
+                recorder.setVideoEncoder(android.media.MediaRecorder.VideoEncoder.H264);
+                clip = java.io.File.createTempFile("pisces", ".mp4", getCacheDir());
+                recorder.setOutputFile(clip.getAbsolutePath());
+                recorder.prepare();
+                Log.i(TAG, "native prepared");
+                recorder.start();
+                Log.i(TAG, "native started");
+                Thread.sleep(8000);
+                recorder.stop();
+                Log.i(TAG, "native stopped bytes=" + clip.length());
+                android.media.MediaExtractor ex = new android.media.MediaExtractor();
+                try {
+                    ex.setDataSource(clip.getAbsolutePath());
+                    ex.selectTrack(0);
+                    int samples = 0;
+                    while (ex.getSampleTime() >= 0) {
+                        samples++;
+                        if (!ex.advance()) break;
+                    }
+                    Log.i(TAG, "native samples=" + samples);
+                } finally { ex.release(); }
+            } catch (Exception e) {
+                Log.e(TAG, "native failure", e);
+            } finally {
+                if (recorder != null) recorder.release();
+                if (camera != null) camera.release();
+                if (clip != null) clip.delete();
+                finish();
+            }
+        }).start();
+    }
+
     // Exercise the real camera-to-encoder path. Discard the encoded data in memory.
     private void testAvc(final int id) {
         new Thread(() -> {
@@ -95,11 +155,13 @@ public class MainActivity extends Activity {
             android.hardware.Camera camera = null;
             try {
                 Thread.sleep(2500); // Wait until the activity is foreground before opening HAL1.
-                MediaFormat format = MediaFormat.createVideoFormat("video/avc", 640, 480);
+                int width = getIntent().getIntExtra("width", 640);
+                int height = getIntent().getIntExtra("height", 480);
+                MediaFormat format = MediaFormat.createVideoFormat("video/avc", width, height);
                 format.setInteger(MediaFormat.KEY_COLOR_FORMAT,
                         MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
-                format.setInteger(MediaFormat.KEY_BIT_RATE, 2000000);
-                format.setInteger(MediaFormat.KEY_FRAME_RATE, 24);
+                format.setInteger(MediaFormat.KEY_BIT_RATE, width >= 1920 ? 14000000 : 5000000);
+                format.setInteger(MediaFormat.KEY_FRAME_RATE, 30);
                 format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
                 codec = MediaCodec.createByCodecName("OMX.Nvidia.h264.encoder");
                 codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
@@ -108,9 +170,19 @@ public class MainActivity extends Activity {
                 Log.i(TAG, "AVC started " + codec.getName());
                 camera = android.hardware.Camera.open(id);
                 android.hardware.Camera.Parameters p = camera.getParameters();
-                p.setPreviewSize(640, 480);
+                p.setPreviewSize(width, height);
+                p.set("video-size", width + "x" + height);
                 p.setRecordingHint(true);
                 camera.setParameters(p);
+                // The Tegra HAL applies parameters asynchronously.
+                android.hardware.Camera.Size actual = camera.getParameters().getPreviewSize();
+                for (int i = 0; i < 20 && (actual.width != width || actual.height != height); i++) {
+                    Thread.sleep(100);
+                    actual = camera.getParameters().getPreviewSize();
+                }
+                Log.i(TAG, "AVC preview=" + actual.width + "x" + actual.height);
+                if (actual.width != width || actual.height != height)
+                    throw new IllegalStateException("preview size mismatch");
                 final Surface target = surface;
                 android.view.SurfaceHolder holder = (android.view.SurfaceHolder)
                         java.lang.reflect.Proxy.newProxyInstance(getClassLoader(),
@@ -302,9 +374,16 @@ public class MainActivity extends Activity {
                 StreamConfigurationMap map = cm.getCameraCharacteristics(id)
                         .get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
                 android.util.Size[] jpegSizes = map.getOutputSizes(ImageFormat.JPEG);
-                android.util.Size size = jpegSizes != null && jpegSizes.length > 0
+                android.util.Size selected = jpegSizes != null && jpegSizes.length > 0
                         ? jpegSizes[0] : new android.util.Size(640, 480);
 
+                if (jpegSizes != null && getIntent().getBooleanExtra("full", false)) {
+                    for (android.util.Size candidate : jpegSizes) {
+                        if (candidate.getWidth() * candidate.getHeight()
+                                > selected.getWidth() * selected.getHeight()) selected = candidate;
+                    }
+                }
+                final android.util.Size size = selected;
                 reader = ImageReader.newInstance(size.getWidth(), size.getHeight(),
                         ImageFormat.JPEG, 2);
                 final CountDownLatch frameLatch = new CountDownLatch(1);
@@ -321,7 +400,17 @@ public class MainActivity extends Activity {
                                     && buf.get(start + 1) == (byte) 0xd8
                                     && buf.get(buf.limit() - 2) == (byte) 0xff
                                     && buf.get(buf.limit() - 1) == (byte) 0xd9;
-                            if (jpeg) frameLen[0] = len;
+                            if (jpeg) {
+                                byte[] data = new byte[len];
+                                buf.get(data);
+                                android.graphics.BitmapFactory.Options bounds =
+                                        new android.graphics.BitmapFactory.Options();
+                                bounds.inJustDecodeBounds = true;
+                                android.graphics.BitmapFactory.decodeByteArray(data, 0, len, bounds);
+                                jpeg = bounds.outWidth == size.getWidth()
+                                        && bounds.outHeight == size.getHeight();
+                                if (jpeg) frameLen[0] = len;
+                            }
                             Log.i(TAG, "FRAME " + size.getWidth() + "x" + size.getHeight()
                                     + " bytes=" + len + " jpeg=" + jpeg);
                         } catch (Throwable t) {

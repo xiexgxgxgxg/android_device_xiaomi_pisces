@@ -18,3 +18,4 @@ genfscon sysfs /devices/platform/tegra11-i2c.0/i2c-0/0-003e/reset u:object_r:sys
 genfscon sysfs /devices/platform/tegra11-i2c.0/i2c-0/0-003e/sleep u:object_r:sysfs_pisces_es325:s0
 genfscon sysfs /devices/platform/tegra11-i2c.0/i2c-0/0-003e/txhex u:object_r:sysfs_pisces_es325:s0
 genfscon sysfs /devices/platform/host1x/tegradc.0/mode u:object_r:sysfs_pisces_gpu_info:s0
+genfscon sysfs /module/tegra_fuse/parameters/tegra_fuse_vp8_enable u:object_r:sysfs_pisces_gpu_info:s0

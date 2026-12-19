@@ -14,13 +14,37 @@ index e629cdd798..787fc98bce 100644
          res = createFlashlightControl(id);
          if (res) {
 diff --git a/services/camera/libcameraservice/CameraService.cpp b/services/camera/libcameraservice/CameraService.cpp
-index c08810f52a..4545a0bd1c 100644
 --- a/services/camera/libcameraservice/CameraService.cpp
 +++ b/services/camera/libcameraservice/CameraService.cpp
-@@ -1014,6 +1014,18 @@ Status CameraService::getLegacyParametersLazy(int cameraId,
+@@ -309,11 +309,21 @@
+ void CameraService::updateCameraNumAndIds() {
+     Mutex::Autolock l(mServiceLock);
+     std::pair<int, int> systemAndNonSystemCameras = mCameraProviderManager->getCameraCount();
++    auto ids = mCameraProviderManager->getAPI1CompatibleCameraDeviceIds();
++    // Each fixed HAL1 sensor has its own provider on pisces. Closing one
++    // restarts that provider. Keep the established API1 numbering while
++    // either provider is returning, otherwise front 1 becomes back 0.
++    // Device status and connect permissions still follow the live HAL.
++    if (property_get_bool("ro.camera.pisces.fixed_flash", false) &&
++            mNormalDeviceIds == std::vector<std::string>{"0", "1"} &&
++            mNormalDeviceIdsWithoutSystemCamera == mNormalDeviceIds &&
++            (ids.empty() || (ids.size() == 1 && (ids[0] == "0" || ids[0] == "1")))) {
++        return;
++    }
+     // Excludes hidden secure cameras
+     mNumberOfCameras =
+             systemAndNonSystemCameras.first + systemAndNonSystemCameras.second;
+     mNumberOfCamerasWithoutSystemCamera = systemAndNonSystemCameras.second;
+-    mNormalDeviceIds =
+-            mCameraProviderManager->getAPI1CompatibleCameraDeviceIds();
++    mNormalDeviceIds = std::move(ids);
+     filterAPI1SystemCameraLocked(mNormalDeviceIds);
+ }
+@@ -1013,6 +1023,18 @@
+             ALOGE("%s: Invalid camera ID: %s", __FUNCTION__, id.string());
              return STATUS_ERROR_FMT(ERROR_ILLEGAL_ARGUMENT,
                      "Invalid camera ID: %s", id.string());
-         }
++        }
 +        // The Tegra HAL1 provider exits after each close. A metadata-only
 +        // open would remove this camera while its characteristics are queried.
 +        // Use the two sensors' cold-open defaults captured on pisces instead.
@@ -32,10 +56,9 @@ index c08810f52a..4545a0bd1c 100644
 +            };
 +            parameters->unflatten(String8(defaults[cameraId]));
 +            return ret;
-+        }
+         }
          CameraParameters p = cameraState->getShimParams();
          if (!p.isEmpty()) {
-             *parameters = p;
 diff --git a/services/camera/libcameraservice/common/CameraProviderManager.cpp b/services/camera/libcameraservice/common/CameraProviderManager.cpp
 index 230abb79b4..1841079f31 100644
 --- a/services/camera/libcameraservice/common/CameraProviderManager.cpp

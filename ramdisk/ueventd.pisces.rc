@@ -2,7 +2,8 @@
 /dev/knvmap     0660    system  system
 /dev/nvmap      0666    system  system
 /dev/tegra_avp  0660    media   media
-/dev/tegra_avpchannel   0660    media   media
+# OMX runs as mediacodec with primary group camera. The camera HAL runs as media.
+/dev/tegra_avpchannel   0660    media   camera
 /dev/tegra_audio_avpchannel	0660	media	media
 /dev/tegra_rpc  0660    media   media
 /dev/tegra_sema	0660    media   media
