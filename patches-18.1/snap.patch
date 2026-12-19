@@ -13,7 +13,7 @@
 @@ -844,7 +847,33 @@
          return mIsInReviewMode;
      }
- 
+
 +    private boolean mPiscesStopped;
 +    private RuntimeException mPiscesStopError;
 +
@@ -55,7 +55,7 @@
          }
          mUI.setPreviewSize(mDesiredPreviewWidth, mDesiredPreviewHeight);
          Log.v(TAG, "mDesiredPreviewWidth=" + mDesiredPreviewWidth +
-@@ -1639,6 +1672,96 @@
+@@ -1639,6 +1672,97 @@
                  mVideoFilename = null;
              }
          }
@@ -135,6 +135,7 @@
 +    }
 +
 +    private void startPiscesRecordingPreview() {
++        mCameraDevice.setDisplayOrientation(0);
 +        mPiscesSurface = mTegra.surface();
 +        mCameraDevice.setPreviewDisplay(new RecorderSurfaceHolder(mPiscesSurface));
 +        mCameraDevice.startPreview();
@@ -150,11 +151,11 @@
 +        // The encoder owns this surface and releases it after draining.
 +        mPiscesSurface = null;
      }
- 
+
      private void setupMediaRecorderPreviewDisplay() {
-@@ -1719,8 +1842,14 @@
+@@ -1719,8 +1843,14 @@
          mMediaRecorder = new MediaRecorder();
- 
+
          // Unlock the camera object before passing it to media recorder.
 -        mCameraDevice.unlock();
 -        mMediaRecorder.setCamera(mCameraDevice.getCamera());
@@ -166,17 +167,17 @@
 +            mCameraDevice.unlock();
 +            mMediaRecorder.setCamera(mCameraDevice.getCamera());
 +        }
- 
+
          String hfr = ParametersWrapper.getVideoHighFrameRate(mParameters);
          String hsr =  mParameters.get(CameraSettings.KEY_VIDEO_HSR);
-@@ -1737,11 +1866,24 @@
+@@ -1737,11 +1867,24 @@
              Log.e(TAG, "Invalid hfr(" + hfr + ") or hsr(" + hsr + ")");
          }
- 
+
 -        mMediaRecorder.setVideoSource(MediaRecorder.VideoSource.CAMERA);
 +        mMediaRecorder.setVideoSource(PISCES ? MediaRecorder.VideoSource.SURFACE
 +                : MediaRecorder.VideoSource.CAMERA);
- 
+
          mProfile.videoCodec = mVideoEncoder;
          mProfile.audioCodec = mAudioEncoder;
          mProfile.duration = mMaxVideoDurationInMs;
@@ -192,13 +193,22 @@
 +            mProfile.videoBitRate = 5000000;
 +            mProfile.videoFrameRate = 30;
 +        }
- 
+
          if ((mProfile.audioCodec == MediaRecorder.AudioEncoder.AMR_NB) &&
              !mCaptureTimeLapse && !isHFR) {
-@@ -1846,9 +1988,11 @@
+@@ -1846,9 +1989,20 @@
                  rotation = (info.orientation + mOrientation + mOrientationOffset) % 360;
              }
          }
++        if (PISCES && mOrientation == OrientationEventListener.ORIENTATION_UNKNOWN) {
++            // No orientation event when the accelerometer is unavailable or flat.
++            // Camera buffers are in sensor coordinates, including on the front camera.
++            CameraInfo sensor = new CameraInfo();
++            android.hardware.Camera.getCameraInfo(mCameraId, sensor);
++            int display = CameraUtil.getDisplayRotation(mActivity);
++            rotation = (sensor.orientation + (sensor.facing == CameraInfo.CAMERA_FACING_FRONT
++                    ? display : -display) + 360) % 360;
++        }
 +        mPiscesOrientation = rotation;
          mMediaRecorder.setOrientationHint(rotation);
 -        setupMediaRecorderPreviewDisplay();
@@ -209,8 +219,8 @@
          try {
              mMediaRecorder.prepare();
          } catch (IOException e) {
-@@ -1875,6 +2019,13 @@
- 
+@@ -1875,6 +2029,13 @@
+
      private void releaseMediaRecorder() {
          Log.v(TAG, "Releasing media recorder.");
 +        if (PISCES && mPreparingPisces != null && mMediaRecorder == mPreparingPisces) {
@@ -223,10 +233,10 @@
          if (mMediaRecorder != null) {
              cleanupEmptyFile();
              mMediaRecorder.reset();
-@@ -2089,14 +2240,65 @@
- 
+@@ -2089,14 +2250,68 @@
+
          requestAudioFocus();
- 
+
 +        if (PISCES) {
 +            final MediaRecorder recorder = mMediaRecorder;
 +            final TegraRecorder tegra = new TegraRecorder();
@@ -238,11 +248,11 @@
 +            new Thread(() -> {
 +                try {
 +                    tegra.prepare(file, fd, mPiscesOrientation, !mCaptureTimeLapse);
-+                    if (mPreparingPisces != recorder) tegra.release();
-+                    mHandler.post(() -> finishPiscesPrepare(recorder, true));
++
++                    mHandler.post(() -> finishPiscesPrepare(recorder, tegra, true));
 +                } catch (IOException | RuntimeException failure) {
 +                    Log.e(TAG, "Unable to prepare Tegra recorder", failure);
-+                    mHandler.post(() -> finishPiscesPrepare(recorder, false));
++                    mHandler.post(() -> finishPiscesPrepare(recorder, tegra, false));
 +                }
 +            }, "PrepareTegraRecorder").start();
 +            return true;
@@ -252,13 +262,15 @@
 +
 +    private volatile MediaRecorder mPreparingPisces;
 +
-+    private void finishPiscesPrepare(MediaRecorder recorder, boolean prepared) {
++    private void finishPiscesPrepare(MediaRecorder recorder, TegraRecorder tegra, boolean prepared) {
 +        if (mPreparingPisces != recorder || mMediaRecorder != recorder) {
++            tegra.release();
 +            recorder.release();
 +            return;
 +        }
 +        mPreparingPisces = null;
 +        if (!prepared || mPaused || mCameraDevice == null) {
++            tegra.release();
 +            releaseMediaRecorder();
 +            releaseAudioFocus();
 +            mStartRecPending = false;
@@ -277,11 +289,12 @@
          try {
 -            mMediaRecorder.start(); // Recording is now started
 +            if (PISCES) startPiscesRecordingPreview();
-+            if (PISCES) mTegra.start();
++            if (PISCES) mTegra.start(mUI.getSurfaceHolder().getSurface(),
++                    mCameraDisplayOrientation);
 +            else mMediaRecorder.start(); // Recording is now started
          } catch (RuntimeException e) {
              Toast.makeText(mActivity,"Could not start media recorder.\n Can't start video recording.", Toast.LENGTH_LONG).show();
-+            if (PISCES) stopPiscesRecordingPreview();
++            if (PISCES) { stopPiscesRecordingPreview(); mTegra.release(); }
              releaseMediaRecorder();
              releaseAudioFocus();
              // If start fails, frameworks will not lock the camera for us.
@@ -291,14 +304,14 @@
              mStartRecPending = false;
              return false;
          }
-@@ -2105,21 +2307,26 @@
+@@ -2105,21 +2320,26 @@
 
          // Make sure the video recording has started before announcing
          // this in accessibility.
 -        AccessibilityUtils.makeAnnouncement(mUI.getShutterButton(),
 +        if (!PISCES) AccessibilityUtils.makeAnnouncement(mUI.getShutterButton(),
                  mActivity.getString(R.string.video_recording_started));
- 
+
          // The parameters might have been altered by MediaRecorder already.
          // We need to force mCameraDevice to refresh before getting it.
 -        mCameraDevice.refreshParameters();
@@ -309,9 +322,9 @@
          // update mParameters here once.
 -        mParameters = mCameraDevice.getParameters();
 +        if (!PISCES) mParameters = mCameraDevice.getParameters();
- 
+
          mUI.enableCameraControls(false);
- 
+
          mMediaRecorderRecording = true;
 +        if (PISCES) {
 +            mWaitingForAvc = true;
@@ -321,15 +334,15 @@
          mMediaRecorderPausing = false;
          mUI.resetPauseButton();
          mRecordingTotalTime = 0L;
-@@ -2175,6 +2382,7 @@
+@@ -2175,6 +2395,7 @@
          Log.v(TAG, "pauseVideoRecording");
          mMediaRecorderPausing = true;
          mRecordingTotalTime += SystemClock.uptimeMillis() - mRecordingStartTime;
 +        if (PISCES) return;
          mMediaRecorder.pause();
      }
- 
-@@ -2184,6 +2392,7 @@
+
+@@ -2184,6 +2405,7 @@
          mRecordingStartTime = SystemClock.uptimeMillis();
          updateRecordingTime();
          if (!ApiHelper.HAS_RESUME_SUPPORTED){
@@ -337,15 +350,15 @@
              mMediaRecorder.start();
          } else {
              try {
-@@ -2196,6 +2405,7 @@
+@@ -2196,6 +2418,7 @@
      }
- 
+
      private boolean stopVideoRecording() {
 +        if (PISCES && mStopRecPending) return false;
          Log.v(TAG, "stopVideoRecording");
          mStopRecPending = true;
          mUI.setSwipingEnabled(true);
-@@ -2210,7 +2420,18 @@
+@@ -2210,7 +2433,18 @@
              try {
                  mMediaRecorder.setOnErrorListener(null);
                  mMediaRecorder.setOnInfoListener(null);
@@ -365,7 +378,7 @@
                  shouldAddToMediaStoreNow = true;
                  mCurrentVideoFilename = mVideoFilename;
                  Log.v(TAG, "stopVideoRecording: Setting current video filename: "
-@@ -2258,8 +2479,10 @@
+@@ -2258,8 +2492,10 @@
          releaseMediaRecorder();
          releaseAudioFocus();
          if (!mPaused) {
@@ -378,7 +391,7 @@
                  stopPreview();
                  mUI.hideSurfaceView();
                  // Switch back to use SurfaceTexture for preview.
-@@ -2364,6 +2587,28 @@
+@@ -2364,6 +2600,28 @@
              return;
          }
 
@@ -409,7 +422,7 @@
 
 --- /dev/null
 +++ b/src/com/android/camera/TegraRecorder.java
-@@ -0,0 +1,174 @@
+@@ -0,0 +1,186 @@
 +package com.android.camera;
 +
 +import android.media.AudioFormat;
@@ -481,7 +494,13 @@
 +
 +    Surface surface() { return input; }
 +
-+    void start() {
++    private Surface preview;
++    private int previewRotation;
++    private TegraViewfinder viewfinder;
++
++    void start(Surface preview, int displayRotation) {
++        this.preview = preview;
++        previewRotation = displayRotation;
 +        if (mic != null) mic.startRecording();
 +        worker = new Thread(this::encode, "TegraMuxer");
 +        worker.start();
@@ -532,7 +551,11 @@
 +        int index = codec.dequeueOutputBuffer(info, wait);
 +        if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
 +            int track = writer.addTrack(codec.getOutputFormat());
-+            if (isVideo) videoTrack = track;
++            if (isVideo) {
++                videoTrack = track;
++                viewfinder = new TegraViewfinder(preview, codec.getOutputFormat(), previewRotation);
++                viewfinder.start();
++            }
 +            else audioTrack = track;
 +            if (videoTrack >= 0 && (audio == null || audioTrack >= 0)) {
 +                writer.start();
@@ -557,6 +580,7 @@
 +                // the first video keyframe and exclude encoder priming.
 +                info.presentationTimeUs = audioFrames++ * 1024L * 1000000L / RATE;
 +            }
++            if (isVideo && viewfinder != null) viewfinder.offer(codec.getOutputBuffer(index), info);
 +            writer.writeSampleData(isVideo ? videoTrack : audioTrack, codec.getOutputBuffer(index), info);
 +            if (isVideo && frames == 1) firstSampleMs = android.os.SystemClock.uptimeMillis();
 +        } finally {
@@ -574,6 +598,7 @@
 +    }
 +
 +    void release() {
++        if (viewfinder != null) { viewfinder.finish(); viewfinder = null; }
 +        if (mic != null) { mic.release(); mic = null; }
 +        if (audio != null) { audio.release(); audio = null; }
 +        if (video != null) { video.release(); video = null; }
@@ -581,6 +606,101 @@
 +        if (writer != null) {
 +            try { writer.release(); } catch (RuntimeException e) { Log.w(TAG, "muxer release", e); }
 +            writer = null;
++        }
++    }
++}
+--- /dev/null
++++ b/src/com/android/camera/TegraViewfinder.java
+@@ -0,0 +1,92 @@
++package com.android.camera;
++
++import android.media.MediaCodec;
++import android.media.MediaFormat;
++import android.util.Log;
++import android.view.Surface;
++
++import java.nio.ByteBuffer;
++import java.util.concurrent.ArrayBlockingQueue;
++
++/** Mirror the already encoded AVC to the viewfinder without blocking the muxer. */
++final class TegraViewfinder extends Thread {
++    private static final String TAG = "TegraViewfinder";
++    private final Surface surface;
++    private final MediaFormat format;
++    private final ArrayBlockingQueue<Sample> queue = new ArrayBlockingQueue<>(6);
++    private volatile boolean done;
++    private boolean needKey = true;
++    private static final class Sample {
++        final byte[] data;
++        final long pts;
++        final int flags;
++        Sample(ByteBuffer buffer, MediaCodec.BufferInfo info) {
++            data = new byte[info.size];
++            buffer.duplicate().get(data);
++            pts = info.presentationTimeUs;
++            flags = info.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME;
++        }
++    }
++
++    TegraViewfinder(Surface surface, MediaFormat encoded, int rotation) {
++        super(TAG);
++        this.surface = surface;
++        format = MediaFormat.createVideoFormat("video/avc", 1024, 576);
++        for (String key : new String[]{"csd-0", "csd-1"}) {
++            if (!encoded.containsKey(key)) continue;
++            ByteBuffer data = encoded.getByteBuffer(key).duplicate();
++            ByteBuffer copy = ByteBuffer.allocateDirect(data.remaining());
++            copy.put(data).flip();
++            format.setByteBuffer(key, copy);
++        }
++        format.setInteger(MediaFormat.KEY_ROTATION, rotation);
++    }
++
++    void offer(ByteBuffer buffer, MediaCodec.BufferInfo info) {
++        if (done || (needKey && (info.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME) == 0)) return;
++        needKey = !queue.offer(new Sample(buffer, info));
++        if (needKey) queue.clear();
++    }
++
++    void finish() {
++        done = true;
++        queue.clear();
++        try { join(2000); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
++    }
++
++    @Override public void run() {
++        MediaCodec decoder = null;
++        int displayed = 0;
++        try {
++            decoder = MediaCodec.createByCodecName("OMX.Nvidia.h264.decode");
++            decoder.configure(format, surface, null, 0);
++            decoder.start();
++            MediaCodec.BufferInfo output = new MediaCodec.BufferInfo();
++            while (!done && surface.isValid()) {
++                if (!queue.isEmpty()) {
++                    int slot = decoder.dequeueInputBuffer(1000);
++                    if (slot >= 0) {
++                        Sample sample = queue.poll();
++                        if (sample == null) {
++                            decoder.queueInputBuffer(slot, 0, 0, 0, 0);
++                        } else {
++                            decoder.getInputBuffer(slot).put(sample.data);
++                            decoder.queueInputBuffer(slot, 0, sample.data.length, sample.pts, sample.flags);
++                        }
++                    }
++                }
++                int slot = decoder.dequeueOutputBuffer(output, 5000);
++                if (slot >= 0) {
++                    decoder.releaseOutputBuffer(slot, true);
++                    if (++displayed % 30 == 1) Log.i(TAG, "Displayed frames=" + displayed);
++                }
++            }
++        } catch (Exception e) {
++            Log.e(TAG, "Viewfinder stopped", e);
++        } finally {
++            done = true;
++            if (decoder != null) decoder.release();
++            Log.i(TAG, "Finished frames=" + displayed);
 +        }
 +    }
 +}
@@ -616,3 +736,142 @@
 +                }
 +            }
              boolean isFirstBackCameraId = true;
+--- a/Android.mk
++++ b/Android.mk
+@@ -56,7 +56,7 @@
+ # the libraries in the APK, otherwise just put them in /system/lib and
+ # leave them out of the APK
+
+-ifneq (,$(TARGET_BUILD_APPS))
++ifneq (,$(strip $(TARGET_BUILD_APPS) $(filter pisces,$(TARGET_DEVICE))))
+   LOCAL_JNI_SHARED_LIBRARIES := libjni_snapmosaic libjni_snaptinyplanet libjni_snapimageutil
+ else
+   LOCAL_REQUIRED_MODULES := libjni_snapmosaic libjni_snaptinyplanet libjni_snapimageutil
+--- a/src/com/android/camera/MosaicPreviewRenderer.java
++++ b/src/com/android/camera/MosaicPreviewRenderer.java
+@@ -147,7 +147,7 @@
+      * @param isLandscape The UI orientation. {@code true} if in landscape,
+      *                    false if in portrait.
+      */
+-    public MosaicPreviewRenderer(SurfaceTexture tex, int w, int h, boolean isLandscape,
++    public MosaicPreviewRenderer(Object tex, int w, int h, boolean isLandscape,
+             int orientation, boolean enableWarpedPanoPreview) {
+         mIsLandscape = isLandscape;
+         mOrientation = orientation;
+--- a/src/com/android/camera/SurfaceTextureRenderer.java
++++ b/src/com/android/camera/SurfaceTextureRenderer.java
+@@ -80,7 +80,7 @@
+         }
+     }
+
+-    public SurfaceTextureRenderer(SurfaceTexture tex,
++    public SurfaceTextureRenderer(Object tex,
+             Handler handler, FrameDrawer renderer) {
+         mEglHandler = handler;
+         mFrameDrawer = renderer;
+@@ -126,7 +126,7 @@
+         }
+     }
+
+-    private void initialize(final SurfaceTexture target) {
++    private void initialize(final Object target) {
+         mEglHandler.post(new Runnable() {
+             @Override
+             public void run() {
+--- a/src/com/android/camera/WideAnglePanoramaModule.java
++++ b/src/com/android/camera/WideAnglePanoramaModule.java
+@@ -501,7 +501,7 @@
+      */
+     private void configMosaicPreview() {
+         if (mPreviewUIWidth == 0 || mPreviewUIHeight == 0
+-                || mUI.getSurfaceTexture() == null) {
++                || mUI.getPreviewTarget() == null) {
+             return;
+         }
+
+@@ -517,7 +517,7 @@
+                 mActivity.getResources().getBoolean(R.bool.enable_warped_pano_preview);
+         mUI.flipPreviewIfNeeded();
+         MosaicPreviewRenderer renderer = new MosaicPreviewRenderer(
+-                mUI.getSurfaceTexture(), mPreviewUIWidth, mPreviewUIHeight,
++                mUI.getPreviewTarget(), mPreviewUIWidth, mPreviewUIHeight,
+                 isLandscape, mDeviceOrientation, enableWarpedPanoPreview);
+         synchronized (mRendererLock) {
+             mMosaicPreviewRenderer = renderer;
+@@ -847,7 +847,7 @@
+     private void resetToPreviewIfPossible() {
+         reset();
+         if (!mMosaicFrameProcessorInitialized
+-                || mUI.getSurfaceTexture() == null
++                || mUI.getPreviewTarget() == null
+                 || !mMosaicPreviewConfigured) {
+             return;
+         }
+@@ -1142,7 +1142,7 @@
+             return;
+         }
+
+-        if (mUI.getSurfaceTexture() == null) {
++        if (mUI.getPreviewTarget() == null) {
+             // UI is not ready.
+             return;
+         }
+--- a/src/com/android/camera/WideAnglePanoramaUI.java
++++ b/src/com/android/camera/WideAnglePanoramaUI.java
+@@ -85,7 +85,8 @@
+     private TextView mTooFastPrompt;
+     private View mPreviewLayout;
+     private ViewGroup mReviewControl;
+-    private TextureView mTextureView;
++    private View mTextureView;
++    private android.view.Surface mPreviewSurface;
+     private ShutterButton mShutterButton;
+     private CameraControls mCameraControls;
+     private ImageView mThumbnail;
+@@ -273,8 +274,8 @@
+         }
+     }
+
+-    public SurfaceTexture getSurfaceTexture() {
+-        return mSurfaceTexture;
++    public Object getPreviewTarget() {
++        return mPreviewSurface != null ? mPreviewSurface : mSurfaceTexture;
+     }
+
+     @Override
+@@ -479,8 +480,33 @@
+
+         // TODO: set display change listener properly.
+         ((CameraRootView) mRootView).setDisplayChangeListener(null);
+-        mTextureView = (TextureView) mRootView.findViewById(R.id.pano_preview_textureview);
+-        mTextureView.setSurfaceTextureListener(this);
++        mTextureView = mRootView.findViewById(R.id.pano_preview_textureview);
++        if ("pisces".equals(android.os.Build.DEVICE)) {
++            // The old Tegra driver cannot recycle the render target while
++            // HWUI still samples it. Present the mosaic directly to SF.
++            ViewGroup parent = (ViewGroup) mTextureView.getParent();
++            int index = parent.indexOfChild(mTextureView);
++            android.view.SurfaceView output = new android.view.SurfaceView(mActivity);
++            output.setId(mTextureView.getId());
++            output.setLayoutParams(mTextureView.getLayoutParams());
++            parent.removeViewAt(index);
++            mTextureView = output;
++            parent.addView(output, index);
++            output.getHolder().addCallback(new android.view.SurfaceHolder.Callback() {
++                public void surfaceCreated(android.view.SurfaceHolder holder) {
++                    mPreviewSurface = holder.getSurface();
++                    mController.onPreviewUIReady();
++                    mActivity.updateThumbnail(mThumbnail);
++                }
++                public void surfaceChanged(android.view.SurfaceHolder holder, int f, int w, int h) {}
++                public void surfaceDestroyed(android.view.SurfaceHolder holder) {
++                    mPreviewSurface = null;
++                    mController.onPreviewUIDestroyed();
++                }
++            });
++        } else {
++            ((TextureView) mTextureView).setSurfaceTextureListener(this);
++        }
+         mTextureView.addOnLayoutChangeListener(this);
+         mCameraControls = (CameraControls) mRootView.findViewById(R.id.camera_controls);
+         setPanoramaPreviewView();

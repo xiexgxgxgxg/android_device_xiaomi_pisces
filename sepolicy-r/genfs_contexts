@@ -21,3 +21,6 @@ genfscon sysfs /devices/platform/host1x/tegradc.0/mode u:object_r:sysfs_pisces_g
 genfscon sysfs /module/tegra_fuse/parameters/tegra_fuse_vp8_enable u:object_r:sysfs_pisces_gpu_info:s0
 # Label the button LED for the existing init and light HAL rules.
 genfscon sysfs /devices/platform/tegra11-i2c.0/i2c-0/0-0038/leds/button-backlight u:object_r:sysfs_leds:s0
+genfscon sysfs /devices/platform/tegra11-i2c.0/i2c-0/0-0068/iio:device1/buffer u:object_r:sysfs_pisces_accel:s0
+genfscon sysfs /devices/platform/tegra11-i2c.0/i2c-0/0-0068/iio:device1/scan_elements u:object_r:sysfs_pisces_accel:s0
+genfscon sysfs /devices/platform/tegra11-i2c.0/i2c-0/0-0068/iio:device1/power_state u:object_r:sysfs_pisces_accel:s0

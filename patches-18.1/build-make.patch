@@ -1,0 +1,13 @@
+--- a/core/install_jni_libs.mk
++++ b/core/install_jni_libs.mk
+@@ -12,6 +12,10 @@
+ #
+
+ my_embed_jni :=
++# Updated Snap APKs run with an isolated native library namespace.
++ifeq ($(TARGET_DEVICE):$(LOCAL_PACKAGE_NAME),pisces:Snap)
++  my_embed_jni := true
++endif
+ ifneq ($(TARGET_BUILD_APPS),)
+   my_embed_jni := true
+ endif

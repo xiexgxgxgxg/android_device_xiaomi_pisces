@@ -40,6 +40,7 @@ git -C frameworks/native apply "$PWD/device/xiaomi/pisces/patches-18.1/framework
 git -C frameworks/base apply "$PWD/device/xiaomi/pisces/patches-18.1/frameworks-base.patch"
 git -C frameworks/av apply "$PWD/device/xiaomi/pisces/patches-18.1/frameworks-av.patch"
 git -C frameworks/libs/systemui apply "$PWD/device/xiaomi/pisces/patches-18.1/frameworks-libs-systemui.patch"
+git -C build/make apply "$PWD/device/xiaomi/pisces/patches-18.1/build-make.patch"
 git -C packages/apps/Snap apply "$PWD/device/xiaomi/pisces/patches-18.1/snap.patch"
 git -C system/libhidl apply "$PWD/device/xiaomi/pisces/patches-18.1/libhidl.patch"
 git -C packages/apps/Settings apply "$PWD/device/xiaomi/pisces/patches-18.1/settings.patch"
@@ -60,6 +61,22 @@ checks remain. This limits security compared with Android 11 on a newer kernel.
 Treat this as an engineering port. Boot, RIL, cameras and graphics need device
 testing. The old Android 9 overlays and patch collections are historical.
 Do not copy them over Android 11 platform sources.
+
+## Camera and orientation
+
+Use the matching `hardware/nvidia/pisces/sensors` sources. The HAL exposes
+the MPU6050 accelerometer through IIO device 1. It powers the chip before
+enabling the buffer. With Snap open, check for fresh XYZ events in
+`dumpsys sensorservice` after a cold boot and after a screen-off cycle.
+
+The build/make patch bundles Snap JNI libraries for installed APK updates.
+To check panorama, switch from photo to panorama and back several times
+and check that the preview keeps updating in both modes. For video, the
+HAL1 preview stream feeds the NVIDIA AVC encoder at 1024x576. Snap decodes
+the same bitstream to a SurfaceView on a separate thread. Check both
+`TegraRecorder` and `TegraViewfinder` in logcat. Check the saved MP4 display
+matrix in portrait and landscape on each camera. A flat device can fall
+back to display rotation if no orientation event has arrived.
 
 ## Storage
 
