@@ -1,0 +1,16 @@
+--- a/transport/ServiceManagement.cpp
++++ b/transport/ServiceManagement.cpp
+@@ -759,5 +759,12 @@
+     const bool vintfLegacy = (transport == Transport::EMPTY) && allowLegacy;
+
+-    if (!kEnforceVintfManifest) {
++    // A declared HIDL transport already has its own waiter. Do not
++    // sleep on each light request from the input dispatcher on pisces.
++    static const bool pisces = ::android::base::GetProperty("ro.product.device", "") == "pisces";
++    const bool piscesFast = pisces && (!vintfLegacy || !retry ||
++            descriptor == "android.hardware.graphics.mapper@4.0::IMapper" ||
++            descriptor == "android.hardware.graphics.mapper@3.0::IMapper" ||
++            descriptor == "android.hardware.configstore@1.0::ISurfaceFlingerConfigs");
++    if (!piscesFast && !kEnforceVintfManifest) {
+         ALOGE("getService: Potential race detected. The VINTF manifest is not being enforced. If "
+               "a HAL server has a delay in starting and it is not in the manifest, it will not be "

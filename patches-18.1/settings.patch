@@ -1,0 +1,20 @@
+--- a/src/com/android/settings/development/EnableVerboseVendorLoggingPreferenceController.java
++++ b/src/com/android/settings/development/EnableVerboseVendorLoggingPreferenceController.java
+@@ -136,4 +136,6 @@
+     @VisibleForTesting
+     @Nullable IDumpstateDevice getDumpstateDeviceService() {
++        // No vendor dumpstate service is shipped on pisces.
++        if ("pisces".equals(android.os.Build.DEVICE)) return null;
+         IDumpstateDevice service = null;
+         try {
+--- a/src/com/android/settings/widget/VideoPreference.java
++++ b/src/com/android/settings/widget/VideoPreference.java
+@@ -165,4 +165,8 @@
+
+     private void initAnimationController() {
++        // The old Tegra player blocks the UI thread opening this demo.
++        // Keep the switch and explanation available without the autoplay.
++        if ("pisces".equals(android.os.Build.DEVICE)
++                && mAnimationId == R.raw.gesture_double_tap) return;
+         if (mVectorAnimationId != 0) {
+             mAnimationController = new VectorAnimationController(mContext, mVectorAnimationId);
