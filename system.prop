@@ -102,6 +102,8 @@ ro.hardware.nfc_nci=bcm2079x.default
 
 # Use NVIDIA HWUI by default. Set true at runtime to diagnose a broken GLES context.
 debug.pisces.software_ui=false
+# Include regular legacy windows that do not request hardware acceleration.
+debug.pisces.force_gpu=true
 debug.sf.nobootanimation=0
 
 # Allow time for HIDL discovery and the BCM43341 patchram download.

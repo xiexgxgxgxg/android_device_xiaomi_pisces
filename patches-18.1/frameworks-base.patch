@@ -1,20 +1,27 @@
-diff --git a/core/java/android/view/ViewRootImpl.java b/core/java/android/view/ViewRootImpl.java
-index 18e9ef0e4d0..8e72937ee76 100644
 --- a/core/java/android/view/ViewRootImpl.java
 +++ b/core/java/android/view/ViewRootImpl.java
-@@ -1299,6 +1299,12 @@ public final class ViewRootImpl implements ViewParent,
+@@ -1299,12 +1299,20 @@
          mAttachInfo.mHardwareAccelerated = false;
          mAttachInfo.mHardwareAccelerationRequested = false;
- 
-+        // Tegra 4 can deadlock in the legacy gralloc render lock on Android 11.
-+        if ("pisces".equals(android.os.Build.DEVICE)
-+                && SystemProperties.getBoolean("debug.pisces.software_ui", false)) {
+
++        // Prefer Tegra HWUI even for legacy windows without the manifest
++        // flag. Keep the renderer, translation and system-process safeguards.
++        final boolean pisces = "pisces".equals(android.os.Build.DEVICE);
++        if (pisces && SystemProperties.getBoolean("debug.pisces.software_ui", false)) {
 +            return;
 +        }
 +
          // Don't enable hardware acceleration when the application is in compatibility mode
          if (mTranslator != null) return;
- 
+
+         // Try to enable hardware acceleration if requested
+         final boolean hardwareAccelerated =
+-                (attrs.flags & WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED) != 0;
++                (attrs.flags & WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED) != 0
++                || (pisces && SystemProperties.getBoolean("debug.pisces.force_gpu", true));
+
+         if (hardwareAccelerated) {
+             if (!ThreadedRenderer.isAvailable()) {
 diff --git a/packages/SystemUI/src/com/android/systemui/BatteryMeterView.java b/packages/SystemUI/src/com/android/systemui/BatteryMeterView.java
 index e5838f0c08f..c3bcd1307a5 100644
 --- a/packages/SystemUI/src/com/android/systemui/BatteryMeterView.java
