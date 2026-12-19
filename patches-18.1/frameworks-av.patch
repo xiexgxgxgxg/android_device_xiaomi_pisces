@@ -40,7 +40,26 @@ diff --git a/services/camera/libcameraservice/CameraService.cpp b/services/camer
 +    mNormalDeviceIds = std::move(ids);
      filterAPI1SystemCameraLocked(mNormalDeviceIds);
  }
-@@ -1013,6 +1023,18 @@
+@@ -672,4 +682,16 @@
+ String8 CameraService::cameraIdIntToStr(int cameraIdInt) {
+-    Mutex::Autolock lock(mServiceLock);
+-    return String8(cameraIdIntToStrLocked(cameraIdInt).c_str());
++    String8 id;
++    {
++        Mutex::Autolock lock(mServiceLock);
++        id = String8(cameraIdIntToStrLocked(cameraIdInt).c_str());
++    }
++    // Reopening a fixed HAL1 sensor while its provider restarts should
++    // wait for registration. Never hold mServiceLock across the wait.
++    if (property_get_bool("ro.camera.pisces.fixed_flash", false) &&
++            (id == "0" || id == "1")) {
++        for (int retry = 0; retry < 45 && !getCameraState(id); ++retry) {
++            usleep(100000);
++        }
++    }
++    return id;
+ }
+@@ -1013,6 +1035,18 @@
              ALOGE("%s: Invalid camera ID: %s", __FUNCTION__, id.string());
              return STATUS_ERROR_FMT(ERROR_ILLEGAL_ARGUMENT,
                      "Invalid camera ID: %s", id.string());

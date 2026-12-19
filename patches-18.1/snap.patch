@@ -540,3 +540,35 @@
 +        }
 +    }
 +}
+--- a/src/com/android/camera/CameraHolder.java
++++ b/src/com/android/camera/CameraHolder.java
+@@ -182,2 +182,13 @@
+             cameraIdList = manager.getCameraIdList();
++            // The fixed sensors on pisces register separately after a HAL1
++            // close. Avoid caching a temporary one-sensor list for the
++            // entire process when reopening Snap immediately.
++            if ("pisces".equals(android.os.Build.DEVICE)) {
++                long deadline = android.os.SystemClock.elapsedRealtime() + 3200;
++                while (cameraIdList.length < 2
++                        && android.os.SystemClock.elapsedRealtime() < deadline) {
++                    android.os.SystemClock.sleep(100);
++                    cameraIdList = manager.getCameraIdList();
++                }
++            }
+             mInfo = new CameraInfo[cameraIdList.length];
+--- a/src/com/android/camera/SettingsManager.java
++++ b/src/com/android/camera/SettingsManager.java
+@@ -305,2 +305,13 @@
+             String[] cameraIdList = manager.getCameraIdList();
++            // The fixed sensors on pisces register separately after a HAL1
++            // close. Avoid caching a temporary one-sensor list for the
++            // entire process when reopening Snap immediately.
++            if ("pisces".equals(android.os.Build.DEVICE)) {
++                long deadline = android.os.SystemClock.elapsedRealtime() + 3200;
++                while (cameraIdList.length < 2
++                        && android.os.SystemClock.elapsedRealtime() < deadline) {
++                    android.os.SystemClock.sleep(100);
++                    cameraIdList = manager.getCameraIdList();
++                }
++            }
+             boolean isFirstBackCameraId = true;
