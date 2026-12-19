@@ -372,7 +372,7 @@
                  // Switch back to use SurfaceTexture for preview.
 --- /dev/null
 +++ b/src/com/android/camera/TegraRecorder.java
-@@ -0,0 +1,167 @@
+@@ -0,0 +1,170 @@
 +package com.android.camera;
 +
 +import android.media.AudioFormat;
@@ -400,7 +400,7 @@
 +    private volatile RuntimeException error;
 +    private Thread worker;
 +    private int videoTrack = -1, audioTrack = -1, frames;
-+    private long firstVideo = -1, lastVideo, audioSamples, firstFrameNs;
++    private long firstVideo = -1, lastVideo, audioSamples, audioFrames;
 +    private boolean writing;
 +    private final MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
 +
@@ -449,13 +449,14 @@
 +
 +    private void encode() {
 +        try {
++            final long captureStart = System.nanoTime();
 +            while (!stopping) {
 +                if (audio != null) {
 +                    // The vendor capture HAL sometimes returns PCM faster than
 +                    // real time. Pace AAC by samples and the monotonic clock.
-+                    long elapsed = firstFrameNs == 0 ? 0 : (System.nanoTime() - firstFrameNs) / 1000;
++                    long elapsed = (System.nanoTime() - captureStart) / 1000;
 +                    long pts = audioSamples * 1000000L / RATE;
-+                    if (firstFrameNs == 0 || pts <= elapsed) {
++                    if (pts <= elapsed) {
 +                        int idx = audio.dequeueInputBuffer(0);
 +                        if (idx >= 0) {
 +                            ByteBuffer buffer = audio.getInputBuffer(idx);
@@ -464,7 +465,7 @@
 +                                    AudioRecord.READ_NON_BLOCKING);
 +                            if (len < 0) throw new IllegalStateException("microphone read " + len);
 +                            audio.queueInputBuffer(idx, 0, len, pts, 0);
-+                            if (firstFrameNs != 0) audioSamples += len / 2;
++                            audioSamples += len / 2;
 +                        }
 +                    }
 +                    drain(audio, false, 0);
@@ -506,13 +507,15 @@
 +                if (firstVideo < 0) {
 +                    if ((info.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME) == 0) return;
 +                    firstVideo = info.presentationTimeUs;
-+                    firstFrameNs = System.nanoTime();
 +                }
 +                info.presentationTimeUs = Math.max(lastVideo + 1, info.presentationTimeUs - firstVideo);
 +                lastVideo = info.presentationTimeUs;
 +                frames++;
-+            } else if (firstVideo < 0 || info.presentationTimeUs < 0) {
-+                return;
++            } else {
++                if (firstVideo < 0) return;
++                // One AAC-LC access unit carries 1024 samples. Start at
++                // the first video keyframe and exclude encoder priming.
++                info.presentationTimeUs = audioFrames++ * 1024L * 1000000L / RATE;
 +            }
 +            writer.writeSampleData(isVideo ? videoTrack : audioTrack, codec.getOutputBuffer(index), info);
 +        } finally {
