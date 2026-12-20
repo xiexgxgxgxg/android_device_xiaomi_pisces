@@ -1,31 +1,44 @@
 --- a/quickstep/src/com/android/launcher3/QuickstepAppTransitionManagerImpl.java
 +++ b/quickstep/src/com/android/launcher3/QuickstepAppTransitionManagerImpl.java
-@@ -209,6 +209,13 @@
-      */
-     @Override
-     public ActivityOptions getActivityLaunchOptions(Launcher launcher, View v) {
-+        // Keep the launcher stationary and animate only the new window on
-+        // Tegra 4. Leave transitions from recents and widgets to Quickstep.
-+        if ("pisces".equals(android.os.Build.DEVICE) && v instanceof BubbleTextView
-+                && !isLaunchingFromRecents(v, null)) {
-+            return ActivityOptions.makeCustomAnimation(launcher,
-+                    R.anim.pisces_open_enter, R.anim.pisces_open_hold);
-+        }
-         if (hasControlRemoteAppTransitionPermission()) {
-             boolean fromRecents = isLaunchingFromRecents(v, null /* targets */);
-             mAppLaunchRunner = new AppLaunchAnimationRunner(mHandler, v);
---- /dev/null
-+++ b/res/anim/pisces_open_enter.xml
-@@ -0,0 +1,7 @@
-+<set xmlns:android="http://schemas.android.com/apk/res/android"
-+    android:shareInterpolator="false" android:zAdjustment="top">
-+    <alpha android:duration="125" android:fromAlpha="0" android:toAlpha="1"
-+        android:interpolator="@android:interpolator/linear_out_slow_in" />
-+    <translate android:duration="190" android:fromYDelta="3%" android:toYDelta="0%"
-+        android:interpolator="@android:interpolator/linear_out_slow_in" />
-+</set>
---- /dev/null
-+++ b/res/anim/pisces_open_hold.xml
-@@ -0,0 +1,2 @@
-+<alpha xmlns:android="http://schemas.android.com/apk/res/android"
-+    android:duration="190" android:fromAlpha="1" android:toAlpha="1" />
+@@ -458,6 +458,8 @@
+         SurfaceTransactionApplier surfaceApplier =
+                 new SurfaceTransactionApplier(floatingView);
+         openingTargets.addReleaseCheck(surfaceApplier);
++        final boolean pisces = "pisces".equals(android.os.Build.DEVICE);
++        final SurfaceParams[] stationary = pisces ? new SurfaceParams[appTargets.length] : null;
+
+         // Scale the app icon to take up the entire screen. This simplifies the math when
+         // animating the app window position / scale.
+@@ -596,14 +598,22 @@
+                 SurfaceParams[] params = new SurfaceParams[appTargets.length];
+                 for (int i = appTargets.length - 1; i >= 0; i--) {
+                     RemoteAnimationTargetCompat target = appTargets[i];
++                    if (pisces && stationary[i] != null) {
++                        params[i] = stationary[i];
++                        continue;
++                    }
+                     SurfaceParams.Builder builder = new SurfaceParams.Builder(target.leash);
+
+                     if (target.mode == MODE_OPENING) {
+                         matrix.setScale(scale, scale);
+                         matrix.postTranslate(windowTransX0, windowTransY0);
+
+-                        floatingView.update(iconBounds, mIconAlpha.value, percent, 0f,
+-                                mWindowRadius.value * scale, true /* isOpening */);
++                        // Once fully transparent the adaptive icon no longer needs
++                        // path, mask or outline updates. Always draw its fade to zero.
++                        if (!pisces || mIconAlpha.value != 0f || floatingView.getAlpha() != 0f) {
++                            floatingView.update(iconBounds, mIconAlpha.value, percent, 0f,
++                                    mWindowRadius.value * scale, true /* isOpening */);
++                        }
+                         builder.withMatrix(matrix)
+                                 .withWindowCrop(crop)
+                                 .withAlpha(1f - mIconAlpha.value)
+@@ -623,6 +633,7 @@
+                                 .withAlpha(1f);
+                     }
+                     params[i] = builder.build();
++                    if (pisces && target.mode != MODE_OPENING) stationary[i] = params[i];
+                 }
+                 surfaceApplier.scheduleApply(params);
+             }
