@@ -10,7 +10,17 @@
  import android.view.View;
  import android.view.WindowManager;
  import android.widget.Toast;
-@@ -682,6 +685,24 @@
+@@ -371,6 +374,9 @@
+     private boolean mRestartPreview = false;
+     private int videoWidth;
+     private int videoHeight;
++    // The Tegra recorder and its GLES viewfinder use this exact stream size.
++    private static final int PISCES_VIDEO_WIDTH = 1024;
++    private static final int PISCES_VIDEO_HEIGHT = 576;
+     boolean mUnsupportedResolution = false;
+     private boolean mUnsupportedHFRVideoSize = false;
+     private boolean mUnsupportedHSRVideoSize = false;
+@@ -682,6 +688,24 @@
                  return false;
              }
 
@@ -35,7 +45,7 @@
              // Set rotation and gps data.
              int orientation = (mOrientation + mOrientationOffset) % 360;
              int rotation = CameraUtil.getJpegRotation(mCameraId, orientation);
-@@ -844,7 +865,33 @@
+@@ -844,7 +868,33 @@
          return mIsInReviewMode;
      }
 
@@ -69,7 +79,23 @@
          boolean recordFail = stopVideoRecording();
          if (mIsVideoCaptureIntent) {
              if (mQuickCapture) {
-@@ -1194,6 +1241,10 @@
+@@ -1174,7 +1224,14 @@
+             return;
+         }
+         mParameters = mCameraDevice.getParameters();
+-        if (mParameters.getSupportedVideoSizes() == null ||
++        if (PISCES) {
++            // Keep the live camera preview in the same dimensions as the
++            // stream that TegraRecorder will actually encode.
++            mProfile.videoFrameWidth = PISCES_VIDEO_WIDTH;
++            mProfile.videoFrameHeight = PISCES_VIDEO_HEIGHT;
++            mDesiredPreviewWidth = PISCES_VIDEO_WIDTH;
++            mDesiredPreviewHeight = PISCES_VIDEO_HEIGHT;
++        } else if (mParameters.getSupportedVideoSizes() == null ||
+                 isHFREnabled(mProfile.videoFrameWidth, mProfile.videoFrameHeight)) {
+             mDesiredPreviewWidth = mProfile.videoFrameWidth;
+             mDesiredPreviewHeight = mProfile.videoFrameHeight;
+@@ -1194,6 +1251,10 @@
                      (double) mProfile.videoFrameWidth / mProfile.videoFrameHeight);
              mDesiredPreviewWidth = optimalSize.width;
              mDesiredPreviewHeight = optimalSize.height;
@@ -80,7 +106,7 @@
          }
          mUI.setPreviewSize(mDesiredPreviewWidth, mDesiredPreviewHeight);
          Log.v(TAG, "mDesiredPreviewWidth=" + mDesiredPreviewWidth +
-@@ -1639,6 +1690,97 @@
+@@ -1639,6 +1700,97 @@
                  mVideoFilename = null;
              }
          }
@@ -178,7 +204,22 @@
      }
 
      private void setupMediaRecorderPreviewDisplay() {
-@@ -1719,8 +1861,14 @@
+@@ -1695,8 +1847,12 @@
+         Intent intent = mActivity.getIntent();
+         Bundle myExtras = intent.getExtras();
+
+-        videoWidth = mProfile.videoFrameWidth;
+-        videoHeight = mProfile.videoFrameHeight;
++        videoWidth = PISCES ? PISCES_VIDEO_WIDTH : mProfile.videoFrameWidth;
++        videoHeight = PISCES ? PISCES_VIDEO_HEIGHT : mProfile.videoFrameHeight;
++        if (PISCES) {
++            mProfile.videoFrameWidth = PISCES_VIDEO_WIDTH;
++            mProfile.videoFrameHeight = PISCES_VIDEO_HEIGHT;
++        }
+         mUnsupportedResolution = false;
+
+         long requestedSizeLimit = 0;
+@@ -1719,8 +1875,14 @@
          mMediaRecorder = new MediaRecorder();
 
          // Unlock the camera object before passing it to media recorder.
@@ -186,8 +227,8 @@
 -        mMediaRecorder.setCamera(mCameraDevice.getCamera());
 +        if (PISCES) {
 +            stopPreview();
-+            mProfile.videoFrameWidth = mParameters.getPreviewSize().width;
-+            mProfile.videoFrameHeight = mParameters.getPreviewSize().height;
++            mProfile.videoFrameWidth = PISCES_VIDEO_WIDTH;
++            mProfile.videoFrameHeight = PISCES_VIDEO_HEIGHT;
 +        } else {
 +            mCameraDevice.unlock();
 +            mMediaRecorder.setCamera(mCameraDevice.getCamera());
@@ -195,7 +236,7 @@
 
          String hfr = ParametersWrapper.getVideoHighFrameRate(mParameters);
          String hsr =  mParameters.get(CameraSettings.KEY_VIDEO_HSR);
-@@ -1737,11 +1885,24 @@
+@@ -1737,11 +1899,24 @@
              Log.e(TAG, "Invalid hfr(" + hfr + ") or hsr(" + hsr + ")");
          }
 
@@ -221,7 +262,7 @@
 
          if ((mProfile.audioCodec == MediaRecorder.AudioEncoder.AMR_NB) &&
              !mCaptureTimeLapse && !isHFR) {
-@@ -1846,9 +2007,20 @@
+@@ -1846,9 +2021,20 @@
                  rotation = (info.orientation + mOrientation + mOrientationOffset) % 360;
              }
          }
@@ -244,7 +285,7 @@
          try {
              mMediaRecorder.prepare();
          } catch (IOException e) {
-@@ -1875,6 +2047,13 @@
+@@ -1875,6 +2061,13 @@
 
      private void releaseMediaRecorder() {
          Log.v(TAG, "Releasing media recorder.");
@@ -258,7 +299,7 @@
          if (mMediaRecorder != null) {
              cleanupEmptyFile();
              mMediaRecorder.reset();
-@@ -2089,14 +2268,68 @@
+@@ -2089,14 +2282,68 @@
 
          requestAudioFocus();
 
@@ -329,7 +370,7 @@
              mStartRecPending = false;
              return false;
          }
-@@ -2105,21 +2338,26 @@
+@@ -2105,21 +2352,26 @@
 
          // Make sure the video recording has started before announcing
          // this in accessibility.
@@ -359,7 +400,7 @@
          mMediaRecorderPausing = false;
          mUI.resetPauseButton();
          mRecordingTotalTime = 0L;
-@@ -2175,6 +2413,7 @@
+@@ -2175,6 +2427,7 @@
          Log.v(TAG, "pauseVideoRecording");
          mMediaRecorderPausing = true;
          mRecordingTotalTime += SystemClock.uptimeMillis() - mRecordingStartTime;
@@ -367,7 +408,7 @@
          mMediaRecorder.pause();
      }
 
-@@ -2184,6 +2423,7 @@
+@@ -2184,6 +2437,7 @@
          mRecordingStartTime = SystemClock.uptimeMillis();
          updateRecordingTime();
          if (!ApiHelper.HAS_RESUME_SUPPORTED){
@@ -375,7 +416,7 @@
              mMediaRecorder.start();
          } else {
              try {
-@@ -2196,6 +2436,7 @@
+@@ -2196,6 +2450,7 @@
      }
 
      private boolean stopVideoRecording() {
@@ -383,7 +424,7 @@
          Log.v(TAG, "stopVideoRecording");
          mStopRecPending = true;
          mUI.setSwipingEnabled(true);
-@@ -2210,7 +2451,18 @@
+@@ -2210,7 +2465,18 @@
              try {
                  mMediaRecorder.setOnErrorListener(null);
                  mMediaRecorder.setOnInfoListener(null);
@@ -403,7 +444,7 @@
                  shouldAddToMediaStoreNow = true;
                  mCurrentVideoFilename = mVideoFilename;
                  Log.v(TAG, "stopVideoRecording: Setting current video filename: "
-@@ -2258,8 +2510,10 @@
+@@ -2258,8 +2524,10 @@
          releaseMediaRecorder();
          releaseAudioFocus();
          if (!mPaused) {
@@ -416,7 +457,7 @@
                  stopPreview();
                  mUI.hideSurfaceView();
                  // Switch back to use SurfaceTexture for preview.
-@@ -2364,6 +2618,28 @@
+@@ -2364,6 +2632,28 @@
              return;
          }
 
@@ -445,6 +486,30 @@
          long now = SystemClock.uptimeMillis();
          long delta = now - mRecordingStartTime + mRecordingTotalTime;
 
+@@ -2887,6 +3177,12 @@
+
+     @SuppressWarnings("deprecation")
+     private void setCameraParameters(boolean isFlashDelay) {
++        if (PISCES) {
++            mProfile.videoFrameWidth = PISCES_VIDEO_WIDTH;
++            mProfile.videoFrameHeight = PISCES_VIDEO_HEIGHT;
++            mDesiredPreviewWidth = PISCES_VIDEO_WIDTH;
++            mDesiredPreviewHeight = PISCES_VIDEO_HEIGHT;
++        }
+         Log.d(TAG,"Preview dimension in App->"+mDesiredPreviewWidth+"X"+mDesiredPreviewHeight);
+         mParameters.setPreviewSize(mDesiredPreviewWidth, mDesiredPreviewHeight);
+         mParameters.set("video-size", mProfile.videoFrameWidth+"x"+mProfile.videoFrameHeight);
+@@ -2904,8 +3200,8 @@
+         } else {
+             forceFlashOffIfSupported(!mPreviewFocused);
+         }
+-        videoWidth = mProfile.videoFrameWidth;
+-        videoHeight = mProfile.videoFrameHeight;
++        videoWidth = PISCES ? PISCES_VIDEO_WIDTH : mProfile.videoFrameWidth;
++        videoHeight = PISCES ? PISCES_VIDEO_HEIGHT : mProfile.videoFrameHeight;
+
+         Log.i(TAG,"NOTE: SetCameraParameters " + videoWidth + " x " + videoHeight);
+         String recordSize = videoWidth + "x" + videoHeight;
 --- /dev/null
 +++ b/src/com/android/camera/TegraRecorder.java
 @@ -0,0 +1,187 @@
