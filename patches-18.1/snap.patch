@@ -1066,7 +1066,105 @@
                  || !mMosaicPreviewConfigured) {
              return;
          }
-@@ -1142,7 +1142,7 @@
+@@ -861,37 +861,66 @@
+     }
+
+     private Uri savePanorama(byte[] jpegData, int width, int height, int orientation) {
+-        if (jpegData != null) {
+-            String filename = PanoUtil.createName(
+-                    mActivity.getResources().getString(R.string.pano_file_name_format), mTimeTaken);
+-            String filepath = Storage.generateFilepath(filename,
+-                              PhotoModule.PIXEL_FORMAT_JPEG);
+-
+-            UsageStatistics.onEvent(UsageStatistics.COMPONENT_PANORAMA,
+-                    UsageStatistics.ACTION_CAPTURE_DONE, null, 0,
+-                    UsageStatistics.hashFileName(filename + ".jpg"));
+-
+-            Location loc = mLocationManager.getCurrentLocation();
+-            ExifInterface exif = new ExifInterface();
+-            try {
+-                exif.readExif(jpegData);
+-                exif.addMakeAndModelTag();
+-                exif.addGpsDateTimeStampTag(mTimeTaken);
+-                exif.addDateTimeStampTag(ExifInterface.TAG_DATE_TIME, mTimeTaken,
+-                        TimeZone.getDefault());
+-                exif.setTag(exif.buildTag(ExifInterface.TAG_ORIENTATION,
+-                        ExifInterface.getOrientationValueForRotation(orientation)));
+-                writeLocation(loc, exif);
+-                exif.writeExif(jpegData, filepath);
+-            } catch (IOException e) {
+-                Log.e(TAG, "Cannot set exif for " + filepath, e);
+-                Storage.writeFile(filepath, jpegData);
+-            }
+-            int jpegLength = (int) (new File(filepath).length());
+-            return Storage.addImage(mContentResolver, filename, mTimeTaken, loc, orientation,
+-                    jpegLength, filepath, width, height, LocalData.MIME_TYPE_JPEG);
+-        }
+-        return null;
++        if (jpegData == null || jpegData.length == 0) {
++            Log.e(TAG, "Panorama encoder returned empty JPEG");
++            return null;
++        }
++
++        String filename = PanoUtil.createName(
++                mActivity.getResources().getString(R.string.pano_file_name_format),
++                mTimeTaken);
++        String filepath = Storage.generateFilepath(filename, PhotoModule.PIXEL_FORMAT_JPEG);
++        File output = new File(filepath);
++        File parent = output.getParentFile();
++        if (parent != null && !parent.exists()) {
++            parent.mkdirs();
++        }
++
++        Location loc = mLocationManager.getCurrentLocation();
++        ExifInterface exif = new ExifInterface();
++        boolean saved = false;
++        try {
++            exif.readExif(jpegData);
++            exif.addMakeAndModelTag();
++            exif.addGpsDateTimeStampTag(mTimeTaken);
++            exif.addDateTimeStampTag(ExifInterface.TAG_DATE_TIME, mTimeTaken,
++                    TimeZone.getDefault());
++            exif.setTag(exif.buildTag(ExifInterface.TAG_ORIENTATION,
++                    ExifInterface.getOrientationValueForRotation(orientation)));
++            writeLocation(loc, exif);
++            exif.writeExif(jpegData, filepath);
++            saved = output.isFile() && output.length() > 0;
++        } catch (Exception e) {
++            Log.e(TAG, "Cannot set panorama EXIF for " + filepath, e);
++        }
++
++        if (!saved) {
++            // Some old external-storage providers reject the EXIF rewrite. Keep
++            // the panorama by writing the encoder output directly.
++            Storage.writeFile(filepath, jpegData);
++            saved = output.isFile() && output.length() > 0;
++        }
++        if (!saved && Storage.isSaveSDCard()) {
++            // A stale SD-card preference must never discard a completed pano.
++            filepath = Storage.DIRECTORY + '/' + filename + ".jpg";
++            output = new File(filepath);
++            parent = output.getParentFile();
++            if (parent != null && !parent.exists()) parent.mkdirs();
++            Storage.writeFile(filepath, jpegData);
++            saved = output.isFile() && output.length() > 0;
++        }
++        if (!saved) {
++            Log.e(TAG, "Unable to persist panorama: " + filepath);
++            return null;
++        }
++
++        int jpegLength = (int) output.length();
++        Uri uri = Storage.addImage(mContentResolver, filename,
++                mTimeTaken,
++                loc, orientation, jpegLength, filepath, width, height,
++                LocalData.MIME_TYPE_JPEG);
++        Log.i(TAG, "Panorama saved: " + filepath + " (" + jpegLength + " bytes), uri=" + uri);
++        return uri;
+     }
+
+     private static void writeLocation(Location location, ExifInterface exif) {
+@@ -1142,7 +1171,7 @@
              return;
          }
 
