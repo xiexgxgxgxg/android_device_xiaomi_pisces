@@ -41,6 +41,7 @@ git -C frameworks/base apply "$PWD/device/xiaomi/pisces/patches-18.1/frameworks-
 git -C frameworks/av apply "$PWD/device/xiaomi/pisces/patches-18.1/frameworks-av.patch"
 git -C frameworks/libs/systemui apply "$PWD/device/xiaomi/pisces/patches-18.1/frameworks-libs-systemui.patch"
 git -C build/make apply "$PWD/device/xiaomi/pisces/patches-18.1/build-make.patch"
+git -C packages/apps/Trebuchet apply "$PWD/device/xiaomi/pisces/patches-18.1/trebuchet.patch"
 git -C packages/apps/Snap apply "$PWD/device/xiaomi/pisces/patches-18.1/snap.patch"
 git -C system/libhidl apply "$PWD/device/xiaomi/pisces/patches-18.1/libhidl.patch"
 git -C packages/apps/Settings apply "$PWD/device/xiaomi/pisces/patches-18.1/settings.patch"
@@ -72,8 +73,9 @@ enabling the buffer. With Snap open, check for fresh XYZ events in
 The build/make patch bundles Snap JNI libraries for installed APK updates.
 To check panorama, switch from photo to panorama and back several times
 and check that the preview keeps updating in both modes. For video, the
-HAL1 preview stream feeds the NVIDIA AVC encoder at 1024x576. Snap decodes
-the same bitstream to a SurfaceView on a separate thread. Check both
+HAL1 preview stream feeds an external GLES texture. Snap renders each frame
+to the NVIDIA AVC encoder at 1024x576 and to the preview SurfaceView.
+A tap during recording saves a JPEG at video resolution. Check both
 `TegraRecorder` and `TegraViewfinder` in logcat. Check the saved MP4 display
 matrix in portrait and landscape on each camera. A flat device can fall
 back to display rotation if no orientation event has arrived.

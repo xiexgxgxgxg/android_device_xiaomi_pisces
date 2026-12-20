@@ -10,7 +10,32 @@
  import android.view.View;
  import android.view.WindowManager;
  import android.widget.Toast;
-@@ -844,7 +847,33 @@
+@@ -682,6 +685,24 @@
+                 return false;
+             }
+
++            if (PISCES && mTegra != null) {
++                // HAL1 takePicture() stops the only camera stream on this device.
++                final TegraRecorder session = mTegra;
++                final Location location = mLocationManager.getCurrentLocation();
++                mSnapshotInProgress = true;
++                session.snapshot(mPiscesOrientation, (jpeg, width, height) -> mHandler.post(() -> {
++                    if (mTegra != session || mPaused || !mSnapshotInProgress) return;
++                    mSnapshotInProgress = false;
++                    if (jpeg == null || mActivity.getMediaSaveService() == null) return;
++                    long now = System.currentTimeMillis();
++                    mActivity.getMediaSaveService().addImage(jpeg, CameraUtil.createJpegName(now),
++                            now, location, width, height, 0, Exif.getExif(jpeg),
++                            mOnPhotoSavedListener, mContentResolver, PhotoModule.PIXEL_FORMAT_JPEG);
++                    Log.i(TAG, "Video frame snapshot " + width + "x" + height);
++                }));
++                return true;
++            }
++
+             // Set rotation and gps data.
+             int orientation = (mOrientation + mOrientationOffset) % 360;
+             int rotation = CameraUtil.getJpegRotation(mCameraId, orientation);
+@@ -844,7 +865,33 @@
          return mIsInReviewMode;
      }
 
@@ -44,7 +69,7 @@
          boolean recordFail = stopVideoRecording();
          if (mIsVideoCaptureIntent) {
              if (mQuickCapture) {
-@@ -1194,6 +1223,10 @@
+@@ -1194,6 +1241,10 @@
                      (double) mProfile.videoFrameWidth / mProfile.videoFrameHeight);
              mDesiredPreviewWidth = optimalSize.width;
              mDesiredPreviewHeight = optimalSize.height;
@@ -55,7 +80,7 @@
          }
          mUI.setPreviewSize(mDesiredPreviewWidth, mDesiredPreviewHeight);
          Log.v(TAG, "mDesiredPreviewWidth=" + mDesiredPreviewWidth +
-@@ -1639,6 +1672,97 @@
+@@ -1639,6 +1690,97 @@
                  mVideoFilename = null;
              }
          }
@@ -153,7 +178,7 @@
      }
 
      private void setupMediaRecorderPreviewDisplay() {
-@@ -1719,8 +1843,14 @@
+@@ -1719,8 +1861,14 @@
          mMediaRecorder = new MediaRecorder();
 
          // Unlock the camera object before passing it to media recorder.
@@ -170,7 +195,7 @@
 
          String hfr = ParametersWrapper.getVideoHighFrameRate(mParameters);
          String hsr =  mParameters.get(CameraSettings.KEY_VIDEO_HSR);
-@@ -1737,11 +1867,24 @@
+@@ -1737,11 +1885,24 @@
              Log.e(TAG, "Invalid hfr(" + hfr + ") or hsr(" + hsr + ")");
          }
 
@@ -196,7 +221,7 @@
 
          if ((mProfile.audioCodec == MediaRecorder.AudioEncoder.AMR_NB) &&
              !mCaptureTimeLapse && !isHFR) {
-@@ -1846,9 +1989,20 @@
+@@ -1846,9 +2007,20 @@
                  rotation = (info.orientation + mOrientation + mOrientationOffset) % 360;
              }
          }
@@ -219,7 +244,7 @@
          try {
              mMediaRecorder.prepare();
          } catch (IOException e) {
-@@ -1875,6 +2029,13 @@
+@@ -1875,6 +2047,13 @@
 
      private void releaseMediaRecorder() {
          Log.v(TAG, "Releasing media recorder.");
@@ -233,7 +258,7 @@
          if (mMediaRecorder != null) {
              cleanupEmptyFile();
              mMediaRecorder.reset();
-@@ -2089,14 +2250,68 @@
+@@ -2089,14 +2268,68 @@
 
          requestAudioFocus();
 
@@ -290,7 +315,7 @@
 -            mMediaRecorder.start(); // Recording is now started
 +            if (PISCES) startPiscesRecordingPreview();
 +            if (PISCES) mTegra.start(mUI.getSurfaceHolder().getSurface(),
-+                    mCameraDisplayOrientation);
++                    mCameraDisplayOrientation, mCameraId == CameraHolder.instance().getFrontCameraId());
 +            else mMediaRecorder.start(); // Recording is now started
          } catch (RuntimeException e) {
              Toast.makeText(mActivity,"Could not start media recorder.\n Can't start video recording.", Toast.LENGTH_LONG).show();
@@ -304,7 +329,7 @@
              mStartRecPending = false;
              return false;
          }
-@@ -2105,21 +2320,26 @@
+@@ -2105,21 +2338,26 @@
 
          // Make sure the video recording has started before announcing
          // this in accessibility.
@@ -334,7 +359,7 @@
          mMediaRecorderPausing = false;
          mUI.resetPauseButton();
          mRecordingTotalTime = 0L;
-@@ -2175,6 +2395,7 @@
+@@ -2175,6 +2413,7 @@
          Log.v(TAG, "pauseVideoRecording");
          mMediaRecorderPausing = true;
          mRecordingTotalTime += SystemClock.uptimeMillis() - mRecordingStartTime;
@@ -342,7 +367,7 @@
          mMediaRecorder.pause();
      }
 
-@@ -2184,6 +2405,7 @@
+@@ -2184,6 +2423,7 @@
          mRecordingStartTime = SystemClock.uptimeMillis();
          updateRecordingTime();
          if (!ApiHelper.HAS_RESUME_SUPPORTED){
@@ -350,7 +375,7 @@
              mMediaRecorder.start();
          } else {
              try {
-@@ -2196,6 +2418,7 @@
+@@ -2196,6 +2436,7 @@
      }
 
      private boolean stopVideoRecording() {
@@ -358,7 +383,7 @@
          Log.v(TAG, "stopVideoRecording");
          mStopRecPending = true;
          mUI.setSwipingEnabled(true);
-@@ -2210,7 +2433,18 @@
+@@ -2210,7 +2451,18 @@
              try {
                  mMediaRecorder.setOnErrorListener(null);
                  mMediaRecorder.setOnInfoListener(null);
@@ -378,7 +403,7 @@
                  shouldAddToMediaStoreNow = true;
                  mCurrentVideoFilename = mVideoFilename;
                  Log.v(TAG, "stopVideoRecording: Setting current video filename: "
-@@ -2258,8 +2492,10 @@
+@@ -2258,8 +2510,10 @@
          releaseMediaRecorder();
          releaseAudioFocus();
          if (!mPaused) {
@@ -391,7 +416,7 @@
                  stopPreview();
                  mUI.hideSurfaceView();
                  // Switch back to use SurfaceTexture for preview.
-@@ -2364,6 +2600,28 @@
+@@ -2364,6 +2618,28 @@
              return;
          }
 
@@ -422,7 +447,7 @@
 
 --- /dev/null
 +++ b/src/com/android/camera/TegraRecorder.java
-@@ -0,0 +1,186 @@
+@@ -0,0 +1,187 @@
 +package com.android.camera;
 +
 +import android.media.AudioFormat;
@@ -445,7 +470,7 @@
 +    private MediaCodec video, audio;
 +    private MediaMuxer writer;
 +    private AudioRecord mic;
-+    private Surface input;
++    private Surface input, source;
 +    private volatile boolean stopping;
 +    private volatile RuntimeException error;
 +    private Thread worker;
@@ -472,6 +497,8 @@
 +            video.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
 +            input = video.createInputSurface();
 +            video.start();
++            viewfinder = new TegraViewfinder();
++            source = viewfinder.open(input);
 +            if (sound) {
 +                MediaFormat a = MediaFormat.createAudioFormat("audio/mp4a-latm", RATE, 1);
 +                a.setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC);
@@ -492,15 +519,16 @@
 +        }
 +    }
 +
-+    Surface surface() { return input; }
++    void snapshot(int angle, TegraViewfinder.Snapshot callback) {
++        viewfinder.snapshot(angle, callback);
++    }
 +
-+    private Surface preview;
-+    private int previewRotation;
++    Surface surface() { return source; }
++
 +    private TegraViewfinder viewfinder;
 +
-+    void start(Surface preview, int displayRotation) {
-+        this.preview = preview;
-+        previewRotation = displayRotation;
++    void start(Surface preview, int displayRotation, boolean front) {
++        viewfinder.attach(preview, displayRotation, front);
 +        if (mic != null) mic.startRecording();
 +        worker = new Thread(this::encode, "TegraMuxer");
 +        worker.start();
@@ -510,6 +538,7 @@
 +        try {
 +            final long captureStart = System.nanoTime();
 +            while (!stopping) {
++                if (viewfinder.failed()) throw new IllegalStateException("camera texture failed");
 +                if (audio != null) {
 +                    // The vendor capture HAL sometimes returns PCM faster than
 +                    // real time. Pace AAC by samples and the monotonic clock.
@@ -553,8 +582,6 @@
 +            int track = writer.addTrack(codec.getOutputFormat());
 +            if (isVideo) {
 +                videoTrack = track;
-+                viewfinder = new TegraViewfinder(preview, codec.getOutputFormat(), previewRotation);
-+                viewfinder.start();
 +            }
 +            else audioTrack = track;
 +            if (videoTrack >= 0 && (audio == null || audioTrack >= 0)) {
@@ -580,7 +607,6 @@
 +                // the first video keyframe and exclude encoder priming.
 +                info.presentationTimeUs = audioFrames++ * 1024L * 1000000L / RATE;
 +            }
-+            if (isVideo && viewfinder != null) viewfinder.offer(codec.getOutputBuffer(index), info);
 +            writer.writeSampleData(isVideo ? videoTrack : audioTrack, codec.getOutputBuffer(index), info);
 +            if (isVideo && frames == 1) firstSampleMs = android.os.SystemClock.uptimeMillis();
 +        } finally {
@@ -611,97 +637,253 @@
 +}
 --- /dev/null
 +++ b/src/com/android/camera/TegraViewfinder.java
-@@ -0,0 +1,92 @@
+@@ -0,0 +1,248 @@
 +package com.android.camera;
 +
-+import android.media.MediaCodec;
-+import android.media.MediaFormat;
++import android.graphics.Bitmap;
++import android.graphics.SurfaceTexture;
++import java.io.ByteArrayOutputStream;
++import android.opengl.EGLConfig;
++import android.opengl.EGLContext;
++import android.opengl.EGLDisplay;
++import android.opengl.EGLExt;
++import android.opengl.EGLSurface;
++import android.opengl.Matrix;
++import android.os.Handler;
++import android.os.HandlerThread;
++import android.os.Process;
 +import android.util.Log;
 +import android.view.Surface;
 +
 +import java.nio.ByteBuffer;
-+import java.util.concurrent.ArrayBlockingQueue;
++import java.nio.ByteOrder;
++import java.nio.FloatBuffer;
++import java.util.concurrent.CountDownLatch;
++import java.util.concurrent.TimeUnit;
 +
-+/** Mirror the already encoded AVC to the viewfinder without blocking the muxer. */
-+final class TegraViewfinder extends Thread {
++import static android.opengl.EGL14.*;
++import static android.opengl.GLES11Ext.GL_TEXTURE_EXTERNAL_OES;
++import static android.opengl.GLES20.*;
++
++/** Render one camera texture to both sinks. Only explicit still captures read back pixels. */
++final class TegraViewfinder {
 +    private static final String TAG = "TegraViewfinder";
-+    private final Surface surface;
-+    private final MediaFormat format;
-+    private final ArrayBlockingQueue<Sample> queue = new ArrayBlockingQueue<>(6);
-+    private volatile boolean done;
-+    private boolean needKey = true;
-+    private static final class Sample {
-+        final byte[] data;
-+        final long pts;
-+        final int flags;
-+        Sample(ByteBuffer buffer, MediaCodec.BufferInfo info) {
-+            data = new byte[info.size];
-+            buffer.duplicate().get(data);
-+            pts = info.presentationTimeUs;
-+            flags = info.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME;
++    private static final int EGL_RECORDABLE_ANDROID = 0x3142;
++    private final HandlerThread thread = new HandlerThread(TAG, Process.THREAD_PRIORITY_DISPLAY);
++    private final CountDownLatch ready = new CountDownLatch(1);
++    private final float[] textureMatrix = new float[16], displayMatrix = new float[16];
++    private final float[] identity = new float[16];
++    private final int[] size = new int[2];
++    private final FloatBuffer quad = ByteBuffer.allocateDirect(32)
++            .order(ByteOrder.nativeOrder()).asFloatBuffer();
++    private Handler handler;
++    private EGLDisplay display = EGL_NO_DISPLAY;
++    private EGLContext context = EGL_NO_CONTEXT;
++    private EGLSurface encoder = EGL_NO_SURFACE, screen = EGL_NO_SURFACE;
++    private EGLConfig config;
++    private SurfaceTexture camera;
++    private Surface input, preview;
++    private int transform, coordinates, frames, shown, rotation;
++    interface Snapshot { void complete(byte[] jpeg, int width, int height); }
++    private Snapshot pending;
++    private int jpegRotation;
++
++    void snapshot(int angle, Snapshot callback) {
++        handler.post(() -> {
++            jpegRotation = angle;
++            pending = callback;
++        });
++    }
++
++    private void capture() {
++        final Snapshot callback = pending;
++        final int angle = jpegRotation;
++        pending = null;
++        ByteBuffer pixels = ByteBuffer.allocateDirect(1024 * 576 * 4);
++        glReadPixels(0, 0, 1024, 576, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
++        if (glGetError() != GL_NO_ERROR) {
++            callback.complete(null, 0, 0);
++            return;
++        }
++        new Thread(() -> {
++            Bitmap image = Bitmap.createBitmap(1024, 576, Bitmap.Config.ARGB_8888);
++            image.copyPixelsFromBuffer(pixels);
++            android.graphics.Matrix m = new android.graphics.Matrix();
++            m.setScale(1, -1);
++            m.postRotate(angle);
++            Bitmap upright = Bitmap.createBitmap(image, 0, 0, 1024, 576, m, false);
++            ByteArrayOutputStream stream = new ByteArrayOutputStream();
++            boolean ok = upright.compress(Bitmap.CompressFormat.JPEG, 92, stream);
++            callback.complete(ok ? stream.toByteArray() : null, upright.getWidth(), upright.getHeight());
++            upright.recycle();
++            image.recycle();
++        }, "TegraSnapshot").start();
++    }
++    private long last;
++    private volatile boolean closed;
++    private volatile RuntimeException failure;
++
++    Surface open(Surface output) {
++        thread.start();
++        handler = new Handler(thread.getLooper());
++        handler.post(() -> {
++            try { init(output); }
++            catch (RuntimeException e) { failure = e; }
++            finally { ready.countDown(); }
++        });
++        try {
++            if (!ready.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("EGL timeout");
++        } catch (InterruptedException e) {
++            Thread.currentThread().interrupt();
++            throw new IllegalStateException(e);
++        }
++        if (failure != null) throw failure;
++        return input;
++    }
++
++    private void check(boolean ok, String what) {
++        if (!ok) throw new IllegalStateException(what + " EGL 0x" + Integer.toHexString(eglGetError()));
++    }
++
++    private int shader(int type, String source) {
++        int id = glCreateShader(type);
++        glShaderSource(id, source);
++        glCompileShader(id);
++        int[] status = new int[1];
++        glGetShaderiv(id, GL_COMPILE_STATUS, status, 0);
++        if (status[0] == 0) throw new IllegalStateException(glGetShaderInfoLog(id));
++        return id;
++    }
++
++    private void init(Surface output) {
++        display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
++        check(eglInitialize(display, null, 0, null, 0), "initialize");
++        int[] attrs = {EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8,
++                EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT, EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
++                EGL_RECORDABLE_ANDROID, 1, EGL_NONE};
++        EGLConfig[] configs = new EGLConfig[1];
++        int[] count = new int[1];
++        check(eglChooseConfig(display, attrs, 0, configs, 0, 1, count, 0) && count[0] > 0, "config");
++        config = configs[0];
++        context = eglCreateContext(display, config, EGL_NO_CONTEXT,
++                new int[]{EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE}, 0);
++        check(context != EGL_NO_CONTEXT, "context");
++        encoder = eglCreateWindowSurface(display, config, output, new int[]{EGL_NONE}, 0);
++        check(encoder != EGL_NO_SURFACE && eglMakeCurrent(display, encoder, encoder, context), "encoder");
++        int program = glCreateProgram();
++        glAttachShader(program, shader(GL_VERTEX_SHADER,
++                "attribute vec2 p; uniform mat4 uv, m; varying vec2 v;" +
++                "void main(){gl_Position=m*vec4(p,0.,1.);v=(uv*vec4(p*.5+.5,0.,1.)).xy;}"));
++        glAttachShader(program, shader(GL_FRAGMENT_SHADER,
++                "#extension GL_OES_EGL_image_external : require\n" +
++                "precision mediump float; uniform samplerExternalOES s; varying vec2 v;" +
++                "void main(){gl_FragColor=texture2D(s,v);}"));
++        glLinkProgram(program);
++        glGetProgramiv(program, GL_LINK_STATUS, count, 0);
++        if (count[0] == 0) throw new IllegalStateException(glGetProgramInfoLog(program));
++        glUseProgram(program);
++        int pos = glGetAttribLocation(program, "p");
++        transform = glGetUniformLocation(program, "m");
++        coordinates = glGetUniformLocation(program, "uv");
++        quad.put(new float[]{-1,-1, 1,-1, -1,1, 1,1}).rewind();
++        glVertexAttribPointer(pos, 2, GL_FLOAT, false, 0, quad);
++        glEnableVertexAttribArray(pos);
++        Matrix.setIdentityM(identity, 0);
++        glGenTextures(1, count, 0);
++        glBindTexture(GL_TEXTURE_EXTERNAL_OES, count[0]);
++        glTexParameteri(GL_TEXTURE_EXTERNAL_OES, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
++        glTexParameteri(GL_TEXTURE_EXTERNAL_OES, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
++        glTexParameteri(GL_TEXTURE_EXTERNAL_OES, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
++        glTexParameteri(GL_TEXTURE_EXTERNAL_OES, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
++        camera = new SurfaceTexture(count[0]);
++        camera.setDefaultBufferSize(1024, 576);
++        input = new Surface(camera);
++        camera.setOnFrameAvailableListener(t -> draw(), handler);
++    }
++
++    void attach(Surface surface, int rotation, boolean front) {
++        handler.post(() -> {
++            Matrix.setIdentityM(displayMatrix, 0);
++            if (front) Matrix.scaleM(displayMatrix, 0, -1, 1, 1);
++            Matrix.rotateM(displayMatrix, 0, front ? rotation : -rotation, 0, 0, 1);
++            this.rotation = rotation;
++            preview = surface;
++        });
++    }
++
++    private void render(EGLSurface target, float[] matrix, int w, int h, long pts) {
++        check(eglMakeCurrent(display, target, target, context), "make current");
++        glViewport(0, 0, w, h);
++        glUniformMatrix4fv(transform, 1, false, matrix, 0);
++        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
++        if (target == encoder && pending != null) capture();
++        if (target == encoder) EGLExt.eglPresentationTimeANDROID(display, target, pts);
++        check(eglSwapBuffers(display, target), "swap");
++    }
++
++    private void draw() {
++        if (closed || failure != null) return;
++        try {
++            camera.updateTexImage();
++            long pts = camera.getTimestamp();
++            if (pts <= last) return;
++            last = pts;
++            camera.getTransformMatrix(textureMatrix);
++            glUniformMatrix4fv(coordinates, 1, false, textureMatrix, 0);
++            render(encoder, identity, 1024, 576, pts);
++            ++frames;
++        } catch (RuntimeException e) {
++            failure = e;
++            Log.e(TAG, "Camera texture failure", e);
++            return;
++        }
++        if (preview == null || !preview.isValid()) return;
++        try {
++            if (screen == EGL_NO_SURFACE) {
++                screen = eglCreateWindowSurface(display, config, preview, new int[]{EGL_NONE}, 0);
++                check(screen != EGL_NO_SURFACE, "preview");
++                eglQuerySurface(display, screen, EGL_WIDTH, size, 0);
++                eglQuerySurface(display, screen, EGL_HEIGHT, size, 1);
++                // Match the preview aspect even when the controls reserve part of the screen.
++                float aspect = rotation % 180 == 0 ? 1024f / 576 : 576f / 1024;
++                float window = (float) size[0] / size[1];
++                float[] crop = new float[16];
++                Matrix.setIdentityM(crop, 0);
++                Matrix.scaleM(crop, 0, Math.max(1, aspect / window), Math.max(1, window / aspect), 1);
++                float[] combined = new float[16];
++                Matrix.multiplyMM(combined, 0, crop, 0, displayMatrix, 0);
++                System.arraycopy(combined, 0, displayMatrix, 0, 16);
++                Log.i(TAG, "Preview " + size[0] + "x" + size[1]);
++            }
++            render(screen, displayMatrix, size[0], size[1], last);
++            ++shown;
++        } catch (RuntimeException e) {
++            Log.w(TAG, "Preview detached", e);
++            preview = null;
 +        }
 +    }
 +
-+    TegraViewfinder(Surface surface, MediaFormat encoded, int rotation) {
-+        super(TAG);
-+        this.surface = surface;
-+        format = MediaFormat.createVideoFormat("video/avc", 1024, 576);
-+        for (String key : new String[]{"csd-0", "csd-1"}) {
-+            if (!encoded.containsKey(key)) continue;
-+            ByteBuffer data = encoded.getByteBuffer(key).duplicate();
-+            ByteBuffer copy = ByteBuffer.allocateDirect(data.remaining());
-+            copy.put(data).flip();
-+            format.setByteBuffer(key, copy);
-+        }
-+        format.setInteger(MediaFormat.KEY_ROTATION, rotation);
-+    }
-+
-+    void offer(ByteBuffer buffer, MediaCodec.BufferInfo info) {
-+        if (done || (needKey && (info.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME) == 0)) return;
-+        needKey = !queue.offer(new Sample(buffer, info));
-+        if (needKey) queue.clear();
-+    }
++    boolean failed() { return failure != null; }
 +
 +    void finish() {
-+        done = true;
-+        queue.clear();
-+        try { join(2000); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
-+    }
-+
-+    @Override public void run() {
-+        MediaCodec decoder = null;
-+        int displayed = 0;
-+        try {
-+            decoder = MediaCodec.createByCodecName("OMX.Nvidia.h264.decode");
-+            decoder.configure(format, surface, null, 0);
-+            decoder.start();
-+            MediaCodec.BufferInfo output = new MediaCodec.BufferInfo();
-+            while (!done && surface.isValid()) {
-+                if (!queue.isEmpty()) {
-+                    int slot = decoder.dequeueInputBuffer(1000);
-+                    if (slot >= 0) {
-+                        Sample sample = queue.poll();
-+                        if (sample == null) {
-+                            decoder.queueInputBuffer(slot, 0, 0, 0, 0);
-+                        } else {
-+                            decoder.getInputBuffer(slot).put(sample.data);
-+                            decoder.queueInputBuffer(slot, 0, sample.data.length, sample.pts, sample.flags);
-+                        }
-+                    }
-+                }
-+                int slot = decoder.dequeueOutputBuffer(output, 5000);
-+                if (slot >= 0) {
-+                    decoder.releaseOutputBuffer(slot, true);
-+                    if (++displayed % 30 == 1) Log.i(TAG, "Displayed frames=" + displayed);
-+                }
++        closed = true;
++        if (handler == null) return;
++        handler.post(() -> {
++            if (input != null) input.release();
++            if (camera != null) camera.release();
++            if (display != EGL_NO_DISPLAY) {
++                eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
++                if (screen != EGL_NO_SURFACE) eglDestroySurface(display, screen);
++                if (encoder != EGL_NO_SURFACE) eglDestroySurface(display, encoder);
++                if (context != EGL_NO_CONTEXT) eglDestroyContext(display, context);
++                eglTerminate(display);
 +            }
-+        } catch (Exception e) {
-+            Log.e(TAG, "Viewfinder stopped", e);
-+        } finally {
-+            done = true;
-+            if (decoder != null) decoder.release();
-+            Log.i(TAG, "Finished frames=" + displayed);
-+        }
++            eglReleaseThread();
++            Log.i(TAG, "Finished frames=" + shown + " encoded=" + frames);
++            thread.quit();
++        });
++        try { thread.join(2000); }
++        catch (InterruptedException e) { Thread.currentThread().interrupt(); }
 +    }
 +}
 --- a/src/com/android/camera/CameraHolder.java
@@ -747,6 +929,18 @@
    LOCAL_JNI_SHARED_LIBRARIES := libjni_snapmosaic libjni_snaptinyplanet libjni_snapimageutil
  else
    LOCAL_REQUIRED_MODULES := libjni_snapmosaic libjni_snaptinyplanet libjni_snapimageutil
+--- a/src/com/android/camera/util/CameraUtil.java
++++ b/src/com/android/camera/util/CameraUtil.java
+@@ -414,6 +414,9 @@
+     }
+
+     public static boolean isCamera2Supported(Context context) {
++        // Both pisces providers only offer HAL1. Either can briefly unregister
++        // between getCameraIdList() and getCameraCharacteristics() on reopen.
++        if ("pisces".equals(android.os.Build.DEVICE)) return false;
+         android.hardware.camera2.CameraManager manager = (android.hardware.camera2.CameraManager)
+                 context.getSystemService(Context.CAMERA_SERVICE);
+
 --- a/src/com/android/camera/MosaicPreviewRenderer.java
 +++ b/src/com/android/camera/MosaicPreviewRenderer.java
 @@ -147,7 +147,7 @@

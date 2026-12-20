@@ -1,0 +1,31 @@
+--- a/quickstep/src/com/android/launcher3/QuickstepAppTransitionManagerImpl.java
++++ b/quickstep/src/com/android/launcher3/QuickstepAppTransitionManagerImpl.java
+@@ -209,6 +209,13 @@
+      */
+     @Override
+     public ActivityOptions getActivityLaunchOptions(Launcher launcher, View v) {
++        // Keep the launcher stationary and animate only the new window on
++        // Tegra 4. Leave transitions from recents and widgets to Quickstep.
++        if ("pisces".equals(android.os.Build.DEVICE) && v instanceof BubbleTextView
++                && !isLaunchingFromRecents(v, null)) {
++            return ActivityOptions.makeCustomAnimation(launcher,
++                    R.anim.pisces_open_enter, R.anim.pisces_open_hold);
++        }
+         if (hasControlRemoteAppTransitionPermission()) {
+             boolean fromRecents = isLaunchingFromRecents(v, null /* targets */);
+             mAppLaunchRunner = new AppLaunchAnimationRunner(mHandler, v);
+--- /dev/null
++++ b/res/anim/pisces_open_enter.xml
+@@ -0,0 +1,7 @@
++<set xmlns:android="http://schemas.android.com/apk/res/android"
++    android:shareInterpolator="false" android:zAdjustment="top">
++    <alpha android:duration="125" android:fromAlpha="0" android:toAlpha="1"
++        android:interpolator="@android:interpolator/linear_out_slow_in" />
++    <translate android:duration="190" android:fromYDelta="3%" android:toYDelta="0%"
++        android:interpolator="@android:interpolator/linear_out_slow_in" />
++</set>
+--- /dev/null
++++ b/res/anim/pisces_open_hold.xml
+@@ -0,0 +1,2 @@
++<alpha xmlns:android="http://schemas.android.com/apk/res/android"
++    android:duration="190" android:fromAlpha="1" android:toAlpha="1" />
