@@ -1,0 +1,16 @@
+diff --git a/init/reboot.cpp b/init/reboot.cpp
+index 2db0889b9..11d5dfa45 100644
+--- a/init/reboot.cpp
++++ b/init/reboot.cpp
+@@ -990,7 +990,10 @@ void HandlePowerctlMessage(const std::string& command) {
+                                   "bootloader_message: "
+                                << err;
+                 }
+-            } else if (reboot_target == "recovery") {
++            } else if (reboot_target == "recovery" &&
++                       android::base::GetProperty("ro.hardware", "") != "pisces") {
++                // Pisces has no runtime /misc entry. Its Tegra reboot handler
++                // signals recovery through PMC scratch registers instead.
+                 bootloader_message boot = {};
+                 if (std::string err; !read_bootloader_message(&boot, &err)) {
+                     LOG(ERROR) << "Failed to read bootloader message: " << err;

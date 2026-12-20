@@ -43,6 +43,7 @@ git -C frameworks/libs/systemui apply "$PWD/device/xiaomi/pisces/patches-18.1/fr
 git -C build/make apply "$PWD/device/xiaomi/pisces/patches-18.1/build-make.patch"
 git -C packages/apps/Trebuchet apply "$PWD/device/xiaomi/pisces/patches-18.1/trebuchet.patch"
 git -C packages/apps/Snap apply "$PWD/device/xiaomi/pisces/patches-18.1/snap.patch"
+git -C system/core apply "$PWD/device/xiaomi/pisces/patches-18.1/system-core-reboot.patch"
 git -C system/libhidl apply "$PWD/device/xiaomi/pisces/patches-18.1/libhidl.patch"
 git -C packages/apps/Settings apply "$PWD/device/xiaomi/pisces/patches-18.1/settings.patch"
 git -C hardware/ril apply "$PWD/device/xiaomi/pisces/patches-18.1/hardware-ril.patch"
