@@ -143,6 +143,7 @@ TARGET_KERNEL_ADDITIONAL_FLAGS := LOCALVERSION= HOSTCFLAGS="-fcommon -fuse-ld=ll
 DEVICE_MANIFEST_FILE := $(LOCAL_PATH)/manifest.xml
 POLICYVERS := 26
 BOARD_VENDOR_SEPOLICY_DIRS += device/xiaomi/pisces/sepolicy-r
+BOARD_PLAT_PRIVATE_SEPOLICY_DIR += device/xiaomi/pisces/sepolicy-system-ext
 
 # The last MIUI V9.2.3.0.KXCCNEK image reports this Android patch date.
 # It is the baseline for the legacy blobs, with no separate stock vendor SPL.
