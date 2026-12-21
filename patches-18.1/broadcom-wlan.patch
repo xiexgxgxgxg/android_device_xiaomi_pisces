@@ -2,68 +2,55 @@ diff --git a/bcmdhd/wifi_hal/Android.mk b/bcmdhd/wifi_hal/Android.mk
 index 5763789..c26998b 100755
 --- a/bcmdhd/wifi_hal/Android.mk
 +++ b/bcmdhd/wifi_hal/Android.mk
-@@ -52,6 +52,9 @@ LOCAL_SRC_FILES := \
- 	wifi_logger.cpp \
+@@ -53,4 +53,7 @@ LOCAL_SRC_FILES := \
  	wifi_offload.cpp
- 
+
 +ifeq ($(TARGET_DEVICE),pisces)
 +LOCAL_CFLAGS += -DPISCES_LEGACY_NL80211
 +endif
  LOCAL_MODULE := libwifi-hal-bcm
  LOCAL_PROPRIETARY_MODULE := true
- 
 diff --git a/bcmdhd/wifi_hal/wifi_hal.cpp b/bcmdhd/wifi_hal/wifi_hal.cpp
-index 258725c..309a2af 100755
+index 258725c..191de19 100755
 --- a/bcmdhd/wifi_hal/wifi_hal.cpp
 +++ b/bcmdhd/wifi_hal/wifi_hal.cpp
-@@ -276,6 +276,7 @@ wifi_error wifi_pre_initialize(void)
-     if (socketpair(AF_UNIX, SOCK_STREAM, 0, halInfo->cleanup_socks) == -1) {
+@@ -277,4 +277,5 @@ wifi_error wifi_pre_initialize(void)
          ALOGE("Could not create cleanup sockets");
          free(halInfo);
 +        halInfo = NULL;
          return WIFI_ERROR_UNKNOWN;
      }
- 
-@@ -283,6 +284,7 @@ wifi_error wifi_pre_initialize(void)
-     if (cmd_sock == NULL) {
+@@ -284,4 +285,5 @@ wifi_error wifi_pre_initialize(void)
          ALOGE("Could not create handle");
          free(halInfo);
 +        halInfo = NULL;
          return WIFI_ERROR_UNKNOWN;
      }
- 
-@@ -298,6 +300,7 @@ wifi_error wifi_pre_initialize(void)
-         ALOGE("Could not create handle");
+@@ -299,4 +301,5 @@ wifi_error wifi_pre_initialize(void)
          nl_socket_free(cmd_sock);
          free(halInfo);
 +        halInfo = NULL;
          return WIFI_ERROR_UNKNOWN;
      }
- 
-@@ -315,6 +318,7 @@ wifi_error wifi_pre_initialize(void)
-         nl_socket_free(cmd_sock);
+@@ -316,4 +319,5 @@ wifi_error wifi_pre_initialize(void)
          nl_socket_free(event_sock);
          free(halInfo);
 +        halInfo = NULL;
          return WIFI_ERROR_UNKNOWN;
      }
- 
-@@ -341,6 +345,7 @@ wifi_error wifi_pre_initialize(void)
-         nl_socket_free(cmd_sock);
+@@ -342,4 +346,5 @@ wifi_error wifi_pre_initialize(void)
          nl_socket_free(event_sock);
          free(halInfo);
 +        halInfo = NULL;
          return WIFI_ERROR_UNKNOWN;
      }
- 
-@@ -355,18 +360,23 @@ wifi_error wifi_pre_initialize(void)
-         nl_socket_free(event_sock);
+@@ -356,4 +361,5 @@ wifi_error wifi_pre_initialize(void)
          pthread_mutex_destroy(&halInfo->cb_lock);
          free(halInfo);
 +        halInfo = NULL;
          return WIFI_ERROR_NOT_AVAILABLE;
      }
- 
+@@ -361,6 +367,9 @@ wifi_error wifi_pre_initialize(void)
      if ((wifi_add_membership(handle, "scan") < 0) ||
              (wifi_add_membership(handle, "mlme")  < 0) ||
 -            (wifi_add_membership(handle, "regulatory") < 0) ||
@@ -75,15 +62,13 @@ index 258725c..309a2af 100755
 +            ) {
          ALOGE("Add membership failed");
          nl_socket_free(cmd_sock);
-         nl_socket_free(event_sock);
+@@ -368,4 +377,5 @@ wifi_error wifi_pre_initialize(void)
          pthread_mutex_destroy(&halInfo->cb_lock);
          free(halInfo);
 +        halInfo = NULL;
          return WIFI_ERROR_NOT_AVAILABLE;
      }
- 
-@@ -442,8 +452,7 @@ wifi_error wifi_wait_for_driver_ready(void)
-     do {
+@@ -443,6 +453,5 @@ wifi_error wifi_wait_for_driver_ready(void)
          if ((fd = fopen("/sys/class/net/wlan0", "r")) != NULL) {
              fclose(fd);
 -            wifi_pre_initialize();
@@ -91,4 +76,47 @@ index 258725c..309a2af 100755
 +            return halInfo ? WIFI_SUCCESS : wifi_pre_initialize();
          }
          usleep(POLL_DRIVER_DURATION_US);
-     } while(--count > 0);
+@@ -489,4 +498,11 @@ static void internal_cleaned_up_handler(wifi_handle handle)
+     }
+
++#ifdef PISCES_LEGACY_NL80211
++    // The HAL process survives Wi-Fi toggles. Clear the cached handle before
++    // reporting completion so the next start creates fresh sockets and ifaces.
++    if (halInfo == info) {
++        halInfo = NULL;
++    }
++#endif
+     if (cleaned_up_handler) {
+         ALOGI("cleanup_handler cb");
+@@ -497,4 +513,12 @@ static void internal_cleaned_up_handler(wifi_handle handle)
+     DestroyResponseLock();
+     pthread_mutex_destroy(&info->cb_lock);
++#ifdef PISCES_LEGACY_NL80211
++    for (int i = 0; i < info->num_interfaces; ++i) {
++        free(info->interfaces[i]);
++    }
++    free(info->interfaces);
++    free(info->cmd);
++    free(info->event_cb);
++#endif
+     free(info);
+
+@@ -1442,4 +1466,7 @@ wifi_error wifi_init_interfaces(wifi_handle handle)
+             continue;
+         if (is_wifi_interface(de->d_name)) {
++#ifdef PISCES_LEGACY_NL80211
++            if (i >= n) break;
++#endif
+             interface_info *ifinfo = (interface_info *)malloc(sizeof(interface_info));
+             if (!ifinfo) {
+@@ -1461,5 +1488,10 @@ wifi_error wifi_init_interfaces(wifi_handle handle)
+     closedir(d);
+
++#ifdef PISCES_LEGACY_NL80211
++    // get_interface() may skip an interface while the driver is starting.
++    info->num_interfaces = i;
++#else
+     info->num_interfaces = n;
++#endif
+     return WIFI_SUCCESS;
+ }

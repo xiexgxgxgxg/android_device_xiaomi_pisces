@@ -1,0 +1,5 @@
+<resources>
+    <!-- BCM43341 cannot use SAE. Keep saved PSK networks on PSK when
+         the AP advertises both WPA2 and WPA3. -->
+    <bool name="config_wifiSaeUpgradeEnabled">false</bool>
+</resources>

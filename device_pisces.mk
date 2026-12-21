@@ -77,7 +77,14 @@ PRODUCT_COPY_FILES += \
 
 PRODUCT_PACKAGES += \
     dumpe2fs \
-    pisces_cpu
+    pisces_cpu \
+    android.hardware.drm@1.3-service.clearkey
+
+# GLES fallback for the Google account UI on Tegra 4 (see frameworks-native.patch).
+PRODUCT_PACKAGES += \
+    libEGL_swiftshader \
+    libGLESv1_CM_swiftshader \
+    libGLESv2_swiftshader
 
 PRODUCT_PROPERTY_OVERRIDES += \
     ro.pisces.camera_quirks=1 \
@@ -224,3 +231,5 @@ PRODUCT_COPY_FILES += frameworks/native/data/etc/android.hardware.nfc.xml:system
 # its normal SELinux domain. This device uses the non-Treble linker layout.
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/omx-system/lib/libstagefrighthw.so:system/lib/libstagefrighthw.so
+
+PRODUCT_PACKAGES += PiscesWifiOverlay
