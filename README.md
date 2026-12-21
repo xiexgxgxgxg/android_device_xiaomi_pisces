@@ -37,6 +37,7 @@ From the source root, apply the compatibility patches once and build.
 ```sh
 git -C system/sepolicy apply "$PWD/device/xiaomi/pisces/patches-18.1/system-sepolicy.patch"
 git -C frameworks/native apply "$PWD/device/xiaomi/pisces/patches-18.1/frameworks-native.patch"
+git -C external/swiftshader apply "$PWD/device/xiaomi/pisces/patches-18.1/swiftshader.patch"
 git -C frameworks/base apply "$PWD/device/xiaomi/pisces/patches-18.1/frameworks-base.patch"
 git -C frameworks/av apply "$PWD/device/xiaomi/pisces/patches-18.1/frameworks-av.patch"
 git -C frameworks/libs/systemui apply "$PWD/device/xiaomi/pisces/patches-18.1/frameworks-libs-systemui.patch"

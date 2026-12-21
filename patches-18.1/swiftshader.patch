@@ -1,0 +1,27 @@
+diff --git a/src/Reactor/ExecutableMemory.cpp b/src/Reactor/ExecutableMemory.cpp
+index 3fec84d76..c48ac8cb1 100644
+--- a/src/Reactor/ExecutableMemory.cpp
++++ b/src/Reactor/ExecutableMemory.cpp
+@@ -256,5 +256,14 @@ void *allocateMemoryPages(size_t bytes, int permissions, bool need_exec)
+ 	void *mapping = nullptr;
+
+-#if defined(LINUX_ENABLE_NAMED_MMAP)
++#if defined(__ANDROID__) && defined(__arm__)
++	// Keep each ARM JIT allocation independent of malloc arenas. No page
++	// containing live generated code should be reused by the heap.
++	mapping = mmap(nullptr, length, permissionsToMmapProt(permissions),
++	               MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
++	if(mapping == MAP_FAILED)
++	{
++		return nullptr;
++	}
++#elif defined(LINUX_ENABLE_NAMED_MMAP)
+ 	int flags = MAP_PRIVATE;
+
+@@ -362,5 +371,5 @@ void deallocateMemoryPages(void *memory, size_t bytes)
+ 	ASSERT(result);
+ 	deallocate(memory);
+-#elif defined(LINUX_ENABLE_NAMED_MMAP) || defined(__APPLE__)
++#elif defined(LINUX_ENABLE_NAMED_MMAP) || defined(__APPLE__) || (defined(__ANDROID__) && defined(__arm__))
+ 	size_t pageSize = memoryPageSize();
+ 	size_t length = (bytes + pageSize - 1) & ~(pageSize - 1);
