@@ -1,6 +1,7 @@
 # Public SoC identity. Keep the HAL and product identifiers unchanged.
 ro.soc.manufacturer=NVIDIA
-ro.soc.model=Tegra 4 (T114)
+# DevCheck maps the Tegra 4 family through the roth alias. Keep the T114 chip ID.
+ro.soc.model=roth (T114)
 
 ro.opengles.version = 131072
 wifi.interface=wlan0
