@@ -67,10 +67,14 @@ Do not copy them over Android 11 platform sources.
 
 ## Camera and orientation
 
-Use the matching `hardware/nvidia/pisces/sensors` sources. The HAL exposes
-the MPU6050 accelerometer through IIO device 1. It powers the chip before
-enabling the buffer. With Snap open, check for fresh XYZ events in
-`dumpsys sensorservice` after a cold boot and after a screen-off cycle.
+Use the matching `hardware/nvidia/pisces/sensors` sources. The MPU6050
+shares an IIO buffer between acceleration and angular velocity. The AK8963
+uses single measurements through its character device. BMP180 pressure,
+ambient light and proximity use the board's input devices 2 through 4.
+The HAL checks their names before enabling them. Check all six streams
+after a cold boot and after waking the display. Move the phone through
+several orientations away from metal for calibration. The HAL keeps bias
+estimates in memory and discards them on restart.
 
 The build/make patch bundles Snap JNI libraries for installed APK updates.
 To check panorama, switch from photo to panorama and back several times

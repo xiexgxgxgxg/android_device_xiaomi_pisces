@@ -27,3 +27,9 @@ genfscon sysfs /devices/platform/tegra11-i2c.0/i2c-0/0-0068/iio:device1/power_st
 genfscon sysfs /module/input_cfboost/parameters/boost_time u:object_r:sysfs_pisces_interaction:s0
 genfscon sysfs /module/input_cfboost/parameters/boost_freq u:object_r:sysfs_pisces_interaction:s0
 genfscon sysfs /devices/platform/host1x/gr3d/devfreq/gr3d/min_freq u:object_r:sysfs_pisces_interaction:s0
+genfscon sysfs /devices/virtual/input/input2/enable u:object_r:sysfs_pisces_sensor:s0
+genfscon sysfs /devices/virtual/input/input2/poll_delay u:object_r:sysfs_pisces_sensor:s0
+genfscon sysfs /devices/virtual/input/input3/enable u:object_r:sysfs_pisces_sensor:s0
+genfscon sysfs /devices/virtual/input/input3/poll_delay u:object_r:sysfs_pisces_sensor:s0
+genfscon sysfs /devices/virtual/input/input4/enable u:object_r:sysfs_pisces_sensor:s0
+genfscon sysfs /devices/virtual/input/input4/poll_delay u:object_r:sysfs_pisces_sensor:s0

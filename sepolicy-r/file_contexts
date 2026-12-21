@@ -23,3 +23,4 @@
 /dev/block/mmcblk0p(10|11|12|16) u:object_r:pisces_modem_block:s0
 /dev/ttyHS0 u:object_r:radio_device:s0
 /data/nvcam(/.*)? u:object_r:camera_data_file:s0
+/dev/akm8963_dev u:object_r:pisces_compass_device:s0

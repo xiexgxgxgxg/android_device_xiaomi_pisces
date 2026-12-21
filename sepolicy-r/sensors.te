@@ -3,3 +3,9 @@ allow hal_sensors_default iio_device:chr_file r_file_perms;
 allow hal_sensors_default sysfs_pisces_accel:dir search;
 allow hal_sensors_default sysfs_pisces_accel:file rw_file_perms;
 allow init sysfs_pisces_accel:file setattr;
+
+type sysfs_pisces_sensor, fs_type, sysfs_type;
+type pisces_compass_device, dev_type;
+allow init sysfs_pisces_sensor:file setattr;
+allow hal_sensors_default sysfs_pisces_sensor:file { open write };
+allow hal_sensors_default pisces_compass_device:chr_file rw_file_perms;
