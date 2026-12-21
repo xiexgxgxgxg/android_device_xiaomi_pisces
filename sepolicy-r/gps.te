@@ -1,0 +1,19 @@
+type pisces_gps, domain;
+type pisces_gps_exec, exec_type, file_type, system_file_type;
+type pisces_gps_uart, dev_type;
+type pisces_gps_socket, file_type;
+type pisces_gps_data, file_type, data_file_type, core_data_file_type;
+type sysfs_pisces_gps, fs_type, sysfs_type;
+type sysfs_pisces_gpio_export, fs_type, sysfs_type;
+init_daemon_domain(pisces_gps)
+allow init sysfs_pisces_gpio_export:file { open write };
+allow init sysfs_pisces_gps:file { open write setattr };
+allow init sysfs_pisces_gps:lnk_file read;
+allow pisces_gps sysfs_pisces_gps:lnk_file read;
+allow pisces_gps sysfs_pisces_gps:dir search;
+allow pisces_gps sysfs_pisces_gps:file rw_file_perms;
+allow pisces_gps pisces_gps_uart:chr_file rw_file_perms;
+allow { pisces_gps hal_gnss_default } pisces_gps_data:dir create_dir_perms;
+allow { pisces_gps hal_gnss_default } pisces_gps_data:{ file fifo_file } create_file_perms;
+unix_socket_connect(hal_gnss_default, pisces_gps, pisces_gps)
+wakelock_use(pisces_gps)

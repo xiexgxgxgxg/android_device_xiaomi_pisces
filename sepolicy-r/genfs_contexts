@@ -33,3 +33,10 @@ genfscon sysfs /devices/virtual/input/input3/enable u:object_r:sysfs_pisces_sens
 genfscon sysfs /devices/virtual/input/input3/poll_delay u:object_r:sysfs_pisces_sensor:s0
 genfscon sysfs /devices/virtual/input/input4/enable u:object_r:sysfs_pisces_sensor:s0
 genfscon sysfs /devices/virtual/input/input4/poll_delay u:object_r:sysfs_pisces_sensor:s0
+genfscon sysfs /devices/platform/tegra11-i2c.0/i2c-0/0-0038/backlight/lm3533-backlight0 u:object_r:sysfs_leds:s0
+genfscon sysfs /devices/platform/tegra11-i2c.0/i2c-0/0-0038/backlight/lm3533-backlight1 u:object_r:sysfs_leds:s0
+genfscon sysfs /devices/platform/tegra11-i2c.0/i2c-0/0-0038/leds/red u:object_r:sysfs_leds:s0
+genfscon sysfs /devices/platform/tegra11-i2c.0/i2c-0/0-0038/leds/green u:object_r:sysfs_leds:s0
+genfscon sysfs /devices/platform/tegra11-i2c.0/i2c-0/0-0038/leds/blue u:object_r:sysfs_leds:s0
+genfscon sysfs /class/gpio/export u:object_r:sysfs_pisces_gpio_export:s0
+genfscon sysfs /devices/virtual/gpio/gpio49 u:object_r:sysfs_pisces_gps:s0

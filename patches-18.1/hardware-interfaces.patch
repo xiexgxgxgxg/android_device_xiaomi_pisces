@@ -345,3 +345,19 @@ index 7369ac759..02d354ad5 100644
          if (mModule->unregisterBuffer(mModule, bufferHandle)) {
              return Error::BAD_BUFFER;
          }
+diff --git a/gnss/1.0/default/Gnss.cpp b/gnss/1.0/default/Gnss.cpp
+index 7d1cacfcd..94ec8f734 100644
+--- a/gnss/1.0/default/Gnss.cpp
++++ b/gnss/1.0/default/Gnss.cpp
+@@ -260,8 +260,9 @@ void Gnss::nmeaCb(GpsUtcTime timestamp, const char* nmea, int length) {
+         return;
+     }
+
+-    android::hardware::hidl_string nmeaString;
+-    nmeaString.setToExternal(nmea, length);
++    // Legacy GPS callbacks pass a byte count, without guaranteeing a trailing NUL.
++    if (!nmea || length <= 0 || length > 4096) return;
++    const android::hardware::hidl_string nmeaString(std::string(nmea, length));
+     auto ret = sGnssCbIface->gnssNmeaCb(timestamp, nmeaString);
+     if (!ret.isOk()) {
+         ALOGE("%s: Unable to invoke callback", __func__);

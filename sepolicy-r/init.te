@@ -28,3 +28,5 @@ wakelock_use(pisces_fild)
 # Only the three boot-time touch and GPU controls are tagged with this type.
 type sysfs_pisces_interaction, fs_type, sysfs_type;
 allow init sysfs_pisces_interaction:file { getattr open write };
+# Resolve the LED class links for init.rc ownership changes.
+allow init sysfs_leds:lnk_file read;

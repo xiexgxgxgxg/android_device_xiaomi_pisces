@@ -233,3 +233,9 @@ PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/omx-system/lib/libstagefrighthw.so:system/lib/libstagefrighthw.so
 
 PRODUCT_PACKAGES += PiscesWifiOverlay
+
+# Broadcom standalone GNSS with the Android 1.0 passthrough adapter.
+PRODUCT_PACKAGES += \
+    android.hardware.gnss@1.0-service \
+    android.hardware.gnss@1.0-impl \
+    libpisces_gpsshim

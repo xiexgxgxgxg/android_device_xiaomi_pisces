@@ -111,4 +111,9 @@
         <transport>hwbinder</transport>
         <fqname>@1.0::ISensors/default</fqname>
     </hal>
+    <hal format="hidl">
+        <name>android.hardware.gnss</name>
+        <transport>hwbinder</transport>
+        <fqname>@1.0::IGnss/default</fqname>
+    </hal>
 </manifest>

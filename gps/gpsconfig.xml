@@ -10,7 +10,7 @@
        LogDirectory="/data/gps/log/"
        LogEnabled="false"
        GpslogdPipePath="/data/gps/.gpslogd.pipe"
-       SuplEnable="true"
+       SuplEnable="false"
        SuplMsbCapable="true"
        SuplMsaCapable="true"
        SuplEcidCapable="false"
@@ -35,12 +35,12 @@
   />
 
   <hal 
-    HulaEnable="true"
-    HulaSensorMask="0x0D"
+    HulaEnable="false"
+    HulaSensorMask="0x00"
     HulaLog="false"
-    HulaMoEnable="true" 
+    HulaMoEnable="false"
     HulaTurnEnable="false"
-    HulaRawAcclGyroEnable="true"
+    HulaRawAcclGyroEnable="false"
   />
 
   <gll 
