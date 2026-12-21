@@ -1,0 +1,6 @@
+# Only the gadget service can request a supported legacy composition.
+vendor_internal_prop(vendor_pisces_usb_prop)
+set_prop(hal_usb_gadget_default, vendor_pisces_usb_prop)
+allow hal_usb_gadget_default sysfs_android_usb:lnk_file read;
+allow hal_usb_gadget_default sysfs_android_usb:dir search;
+allow hal_usb_gadget_default sysfs_android_usb:file r_file_perms;

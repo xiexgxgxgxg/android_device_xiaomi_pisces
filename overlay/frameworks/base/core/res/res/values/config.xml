@@ -60,10 +60,7 @@
     <!-- List of regexpressions describing the interface (if any) that represent tetherable
          USB interfaces.  If the device doesn't want to support tething over USB this should
          be empty.  An example would be "usb.*" -->
-    <!-- pisces: the legacy android_usb RNDIS function creates "rndis0", while
-         AOSP's default regex only accepts "eth\d", so EthernetTracker ignored
-         the USB tethering interface and Tethering could never start on it. -->
-    <string translatable="false" name="config_ethernet_iface_regex">(eth|rndis|usb)\\d</string>
+    <!-- Keep the default eth-only EthernetTracker. Tethering owns rndis0. -->
 
     <string-array translatable="false" name="config_tether_usb_regexs">
         <item>"usb\\d"</item>
@@ -138,11 +135,9 @@
     <!-- Display low battery warning when battery level dips to this value -->
     <integer name="config_lowBatteryWarningLevel">10</integer>
 
-    <!-- Battery/charging LED colors of the LM3533 RGB LED: red while charging
-         (low and medium), green when the battery is full - the stock MIUI
-         behaviour. -->
+    <!-- LM3533 charging states: low red, medium amber, nearly full green. -->
     <integer name="config_notificationsBatteryLowARGB">0xFFFF0000</integer>
-    <integer name="config_notificationsBatteryMediumARGB">0xFFFF0000</integer>
+    <integer name="config_notificationsBatteryMediumARGB">0xFFFFFF00</integer>
     <integer name="config_notificationsBatteryFullARGB">0xFF00FF00</integer>
 
     <!-- Is the notification LED intrusive? Used to decide if there should be a disable option -->

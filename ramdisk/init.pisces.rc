@@ -152,10 +152,50 @@ on init
 # init.usb.rc ships configurations for accessory/audio/adb only and the
 # init.usb.configfs.rc ones cannot work without /config/usb_gadget.  These rules
 # cover every composition the framework asks for through the IUsbGadget HAL.
-# rndis is deliberately NOT listed here: the gadget needs a pause between
-# "enable 0" and the new composition, init runs the writes back to back and the
-# netdev never appeared, so the IUsbGadget HAL handles rndis itself.
-#
+# Forward only supported requests from the vendor gadget HAL.
+on property:vendor.pisces.usb.mode=none
+    setprop sys.usb.config none
+
+on property:vendor.pisces.usb.mode=adb
+    setprop sys.usb.config adb
+
+on property:vendor.pisces.usb.mode=mtp
+    setprop sys.usb.config mtp
+
+on property:vendor.pisces.usb.mode=mtp,adb
+    setprop sys.usb.config mtp,adb
+
+on property:vendor.pisces.usb.mode=ptp
+    setprop sys.usb.config ptp
+
+on property:vendor.pisces.usb.mode=ptp,adb
+    setprop sys.usb.config ptp,adb
+
+on property:vendor.pisces.usb.mode=rndis
+    setprop sys.usb.config rndis
+
+on property:vendor.pisces.usb.mode=rndis,adb
+    setprop sys.usb.config rndis,adb
+
+on property:sys.usb.config=rndis
+    write /sys/class/android_usb/android0/enable 0
+    write /sys/class/android_usb/android0/functions rndis
+    write /sys/class/android_usb/android0/idVendor 18d1
+    write /sys/class/android_usb/android0/idProduct 4ee3
+    write /sys/class/android_usb/android0/bDeviceClass 0
+    write /sys/class/android_usb/android0/enable 1
+    setprop sys.usb.state ${sys.usb.config}
+
+on property:sys.usb.config=rndis,adb
+    write /sys/class/android_usb/android0/enable 0
+    write /sys/class/android_usb/android0/functions rndis,ffs
+    write /sys/class/android_usb/android0/idVendor 18d1
+    write /sys/class/android_usb/android0/idProduct 4ee4
+    write /sys/class/android_usb/android0/bDeviceClass 0
+    write /sys/class/android_usb/android0/enable 1
+    start adbd
+    setprop sys.usb.state ${sys.usb.config}
+
 # adb never runs over the legacy f_adb function on this kernel: f_adb waits for
 # /dev/android_adb and keeps the whole gadget disabled until userspace opens it
 # (and its descriptor string is "adb"), while Android 9's adbd only knows

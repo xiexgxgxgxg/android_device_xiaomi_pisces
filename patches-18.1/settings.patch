@@ -18,3 +18,46 @@
 +                && mAnimationId == R.raw.gesture_double_tap) return;
          if (mVectorAnimationId != 0) {
              mAnimationController = new VectorAnimationController(mContext, mVectorAnimationId);
+diff --git a/src/com/android/settings/connecteddevice/usb/UsbBackend.java b/src/com/android/settings/connecteddevice/usb/UsbBackend.java
+index a8018a1ce0..f71eb7df30 100644
+--- a/src/com/android/settings/connecteddevice/usb/UsbBackend.java
++++ b/src/com/android/settings/connecteddevice/usb/UsbBackend.java
+@@ -163,6 +163,9 @@ public class UsbBackend {
+     }
+
+     public boolean isSingleDataRoleSupported() {
++        if (("k01".equals(android.os.Build.DEVICE) || "pisces".equals(android.os.Build.DEVICE)) && mPort == null) {
++            return true;
++        }
+         return mPort != null && mPortStatus != null
+                 && ((!mPortStatus
+                 .isRoleCombinationSupported(POWER_ROLE_SINK, DATA_ROLE_HOST)
+@@ -175,6 +178,9 @@ public class UsbBackend {
+     }
+
+     public boolean isSinglePowerRoleSupported() {
++        if (("k01".equals(android.os.Build.DEVICE) || "pisces".equals(android.os.Build.DEVICE)) && mPort == null) {
++            return true;
++        }
+         return mPort != null && mPortStatus != null
+                 && ((!mPortStatus
+                 .isRoleCombinationSupported(POWER_ROLE_SINK, DATA_ROLE_DEVICE)
+diff --git a/src/com/android/settings/connecteddevice/usb/UsbConnectionBroadcastReceiver.java b/src/com/android/settings/connecteddevice/usb/UsbConnectionBroadcastReceiver.java
+index a203534dde..f5401f2fec 100644
+--- a/src/com/android/settings/connecteddevice/usb/UsbConnectionBroadcastReceiver.java
++++ b/src/com/android/settings/connecteddevice/usb/UsbConnectionBroadcastReceiver.java
+@@ -78,6 +78,14 @@ public class UsbConnectionBroadcastReceiver extends BroadcastReceiver implements
+             mFunctions = functions;
+             mDataRole = mUsbBackend.getDataRole();
+             mPowerRole = mUsbBackend.getPowerRole();
++            // The micro-USB gadget sends USB_STATE without a Type-C port HAL.
++            if (("k01".equals(android.os.Build.DEVICE) || "pisces".equals(android.os.Build.DEVICE))
++                    && intent.getBooleanExtra(UsbManager.USB_CONNECTED, false)
++                    && !intent.getBooleanExtra(UsbManager.USB_HOST_CONNECTED, false)
++                    && mDataRole == UsbPortStatus.DATA_ROLE_NONE) {
++                mDataRole = UsbPortStatus.DATA_ROLE_DEVICE;
++                mPowerRole = UsbPortStatus.POWER_ROLE_SINK;
++            }
+         } else if (UsbManager.ACTION_USB_PORT_CHANGED.equals(intent.getAction())) {
+             UsbPortStatus portStatus = intent.getExtras()
+                     .getParcelable(UsbManager.EXTRA_PORT_STATUS);
