@@ -47,6 +47,7 @@ git -C packages/apps/Snap apply "$PWD/device/xiaomi/pisces/patches-18.1/snap.pat
 git -C system/core apply "$PWD/device/xiaomi/pisces/patches-18.1/system-core-reboot.patch"
 git -C system/libhidl apply "$PWD/device/xiaomi/pisces/patches-18.1/libhidl.patch"
 git -C packages/apps/Settings apply "$PWD/device/xiaomi/pisces/patches-18.1/settings.patch"
+git -C lineage-sdk apply "$PWD/device/xiaomi/pisces/patches-18.1/lineage-sdk-battery-light.patch"
 git -C hardware/ril apply "$PWD/device/xiaomi/pisces/patches-18.1/hardware-ril.patch"
 git -C hardware/interfaces apply "$PWD/device/xiaomi/pisces/patches-18.1/hardware-interfaces.patch"
 git -C hardware/broadcom/libbt apply "$PWD/device/xiaomi/pisces/patches-18.1/broadcom-libbt.patch"
