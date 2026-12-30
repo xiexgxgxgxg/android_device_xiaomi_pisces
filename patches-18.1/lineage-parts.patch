@@ -1,0 +1,14 @@
+diff --git a/src/org/lineageos/lineageparts/input/ButtonSettings.java b/src/org/lineageos/lineageparts/input/ButtonSettings.java
+--- a/src/org/lineageos/lineageparts/input/ButtonSettings.java
++++ b/src/org/lineageos/lineageparts/input/ButtonSettings.java
+@@ -760,6 +760,10 @@
+     }
+
+     private static boolean isKeyDisablerSupported(Context context) {
++        // On pisces, PhoneWindowManager filters the touch controller's navigation keys.
++        if ("pisces".equals(android.os.Build.DEVICE)) {
++            return true;
++        }
+         final LineageHardwareManager hardware = LineageHardwareManager.getInstance(context);
+         return hardware.isSupported(LineageHardwareManager.FEATURE_KEY_DISABLE);
+     }

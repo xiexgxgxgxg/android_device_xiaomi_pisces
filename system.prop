@@ -102,7 +102,6 @@ ro.hardware.egl=tegra
 debug.stagefright.ccodec=0
 ro.adb.nonblocking_ffs=false
 
-qemu.hw.mainkeys=0
 ro.hardware.nfc_nci=bcm2079x.default
 
 # Use NVIDIA HWUI by default. Set true at runtime to diagnose a broken GLES context.

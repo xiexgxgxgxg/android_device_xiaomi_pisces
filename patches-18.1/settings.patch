@@ -61,3 +61,16 @@ index a203534dde..f5401f2fec 100644
          } else if (UsbManager.ACTION_USB_PORT_CHANGED.equals(intent.getAction())) {
              UsbPortStatus portStatus = intent.getExtras()
                      .getParcelable(UsbManager.EXTRA_PORT_STATUS);
+diff --git a/src/com/android/settings/wifi/WifiSettings2.java b/src/com/android/settings/wifi/WifiSettings2.java
+--- a/src/com/android/settings/wifi/WifiSettings2.java
++++ b/src/com/android/settings/wifi/WifiSettings2.java
+@@ -699,5 +699,9 @@
+
+     @Override
+     public void onWifiEntriesChanged() {
++        // A queued tracker callback can outlive the Wi-Fi setup fragment.
++        if (!isAdded() || getActivity() == null) {
++            return;
++        }
+         updateWifiEntryPreferencesDelayed();
+         changeNextButtonState(mWifiPickerTracker.getConnectedWifiEntry() != null);

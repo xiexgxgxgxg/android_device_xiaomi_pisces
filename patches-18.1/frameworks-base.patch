@@ -72,3 +72,34 @@ index f77f0e302aa..74bf065c832 100644
          mColorFadeFadesConfig = resources.getBoolean(
                  com.android.internal.R.bool.config_animateScreenLights);
  
+diff --git a/services/core/java/com/android/server/policy/PhoneWindowManager.java b/services/core/java/com/android/server/policy/PhoneWindowManager.java
+--- a/services/core/java/com/android/server/policy/PhoneWindowManager.java
++++ b/services/core/java/com/android/server/policy/PhoneWindowManager.java
+@@ -559,7 +559,7 @@
+     int mMetaState;
+     int mInitialMetaState;
+
+-    private int mForceNavbar = -1;
++    private volatile int mForceNavbar = -1;
+
+     // Tracks user-customisable behavior for certain key events
+     private Action mBackLongPressAction;
+@@ -4178,6 +4178,18 @@
+         final int displayId = event.getDisplayId();
+         final boolean isInjected = (policyFlags & WindowManagerPolicy.FLAG_INJECTED) != 0;
+
++        // The pisces touch controller has no separate key-disable switch. Leave
++        // SystemUI, external keyboards and the power/volume controller alone.
++        if (mForceNavbar == 1 && !isInjected && "pisces".equals(android.os.Build.DEVICE)
++                && (keyCode == KeyEvent.KEYCODE_HOME || keyCode == KeyEvent.KEYCODE_BACK
++                        || keyCode == KeyEvent.KEYCODE_APP_SWITCH)
++                && event.getScanCode() != 0) {
++            final InputDevice source = event.getDevice();
++            if (source != null && !source.isExternal() && "atmel-maxtouch".equals(source.getName())) {
++                return 0;
++            }
++        }
++
+         // If screen is off then we treat the case where the keyguard is open but hidden
+         // the same as if it were open and in front.
+         // This will prevent any keys other than the power button from waking the screen
