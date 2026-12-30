@@ -103,3 +103,30 @@ diff --git a/services/core/java/com/android/server/policy/PhoneWindowManager.jav
          // If screen is off then we treat the case where the keyguard is open but hidden
          // the same as if it were open and in front.
          // This will prevent any keys other than the power button from waking the screen
+diff --git a/services/core/java/com/android/server/wm/WindowManagerService.java b/services/core/java/com/android/server/wm/WindowManagerService.java
+--- a/services/core/java/com/android/server/wm/WindowManagerService.java
++++ b/services/core/java/com/android/server/wm/WindowManagerService.java
+@@ -6556,10 +6556,17 @@
+     @Override
+     public void onOverlayChanged() {
+-        synchronized (mGlobalLock) {
+-            mRoot.forAllDisplays(displayContent -> {
+-                displayContent.getDisplayPolicy().onOverlayChangedLw();
+-                displayContent.updateDisplayInfo();
+-            });
+-            requestTraversal();
++        mContext.enforceCallingOrSelfPermission(STATUS_BAR_SERVICE, "onOverlayChanged");
++        // Recompute display policy and read DeviceConfig as system_server, not SystemUI.
++        final long identity = Binder.clearCallingIdentity();
++        try {
++            synchronized (mGlobalLock) {
++                mRoot.forAllDisplays(displayContent -> {
++                    displayContent.getDisplayPolicy().onOverlayChangedLw();
++                    displayContent.updateDisplayInfo();
++                });
++                requestTraversal();
++            }
++        } finally {
++            Binder.restoreCallingIdentity(identity);
+         }
+     }
