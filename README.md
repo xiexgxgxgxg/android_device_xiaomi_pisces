@@ -58,7 +58,10 @@ lunch lineage_pisces-eng
 m bacon
 ```
 
-Linux 3.4.113 accepts policy version 26. The compatibility patch removes the
+The matching 3.4.113 kernel supports policy versions through 29. Flash boot
+and system together. Older kernels capped at version 26 cannot load this
+policy. Version 29 preserves the type sets used by userspace when updating
+MLS constraints. The compatibility patch still removes the
 unsupported ioctl xperm rules (including their matching xperm assertions)
 from generated policy on pisces. Normal SELinux permissions and neverallow
 checks remain. This limits security compared with Android 11 on a newer kernel.

@@ -141,7 +141,8 @@ BOARD_USE_LEGACY_MMAP := true
 BUILD_BROKEN_ELF_PREBUILT_PRODUCT_COPY_FILES := true
 TARGET_KERNEL_ADDITIONAL_FLAGS := LOCALVERSION= HOSTCFLAGS="-fcommon -fuse-ld=lld"
 DEVICE_MANIFEST_FILE := $(LOCAL_PATH)/manifest.xml
-POLICYVERS := 26
+# Retain constraint type sets for userspace policy updates on the 3.4 backport.
+POLICYVERS := 29
 BOARD_VENDOR_SEPOLICY_DIRS += device/xiaomi/pisces/sepolicy-r
 BOARD_PLAT_PRIVATE_SEPOLICY_DIR += device/xiaomi/pisces/sepolicy-system-ext
 
