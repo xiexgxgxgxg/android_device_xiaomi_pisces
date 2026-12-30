@@ -852,31 +852,21 @@ on post-fs-data
     restorecon -R /data/misc/camera
     restorecon /data/misc/bluetooth
 
-on property:init.svc.charger=running
-    write /sys/class/input/input1/enabled 0
-    write /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor userspace
-    write /sys/devices/system/cpu/cpu0/cpufreq/scaling_setspeed 51000
-    write /sys/kernel/cluster/active lp
-    write /sys/kernel/cluster/immediate 1
-    write /sys/kernel/cluster/force 1
+# Off-mode charging skips "on boot". Keep the early 510 MHz ceiling,
+# initialize both backlight channels and let minui manage fb0 blanking.
+on charger
+    write /sys/devices/system/cpu/cpufreq/interactive/boost 0
+    write /sys/class/backlight/lm3533-backlight0/brightness 40
+    write /sys/class/backlight/lm3533-backlight1/brightness 40
 
-    write /sys/devices/system/cpu/cpuquiet/current_governor runnable
-
-    write /sys/devices/system/cpu/cpufreq/interactive/target_loads "75 228000:85 816000:90 1530000:95"
-    write /sys/devices/system/cpu/cpufreq/interactive/above_hispeed_delay "40000 1530000:50000"
-    write /sys/module/cpu_tegra/parameters/cpu_user_cap 1100000
-    write /sys/class/graphics/fb0/device/smartdimmer/aggressiveness 29
-    write /sys/class/graphics/fb0/device/smartdimmer/enable 1
-    write /sys/class/thermal/thermal_zone0/trip_point_0_temp 75000
-    write /sys/class/thermal/thermal_zone0/trip_point_0_temp 75000
-    write /sys/class/thermal/thermal_zone5/trip_point_0_temp 40000
-    write /sys/class/thermal/thermal_zone5/pid_thermal_gov/max_err_temp 5000
-    write /sys/class/thermal/thermal_zone5/pid_thermal_gov/power_mode 2
-    write /sys/devices/system/cpu/cpuquiet/runnable_threads/nr_cpu_limit 1
-    write /sys/devices/system/cpu/cpuquiet/tegra_cpuquiet/emc_max 528000000
-    write /sys/devices/platform/host1x/gr3d/devfreq/gr3d/max_freq 468000000
-    write /sys/devices/system/cpu/cpufreq/interactive/hispeed_freq 612000
-    write /sys/devices/system/cpu/cpufreq/interactive/go_hispeed_load 99
+# Android 11 ships the health HAL separately from the charging UI.
+# The framebuffer is root:graphics 0660 on this board.
+service charger /system/bin/charger
+    class charger
+    user system
+    group system graphics wakelock input
+    capabilities SYS_BOOT
+    file /dev/kmsg w
 
 # add from init.rc
 service akmd /system/bin/akmd8963
@@ -973,16 +963,15 @@ on property:sys.boot_completed=1
     write /sys/devices/system/cpu/cpufreq/interactive/boost 0
 
     # Apply the responsive profile only after the boot cap has been lifted.
-    # Boost to 1.224 GHz first. Sustained load can request higher steps.
-    write /sys/devices/system/cpu/cpufreq/interactive/hispeed_freq 1224000
+    # Limit the first touch burst on aged cells. Sustained loads can still
+    # use 1.53 GHz without forcing CPU and GPU clocks up together.
+    write /sys/devices/system/cpu/cpufreq/interactive/hispeed_freq 1020000
     write /sys/devices/system/cpu/cpufreq/interactive/go_hispeed_load 50
     write /sys/devices/system/cpu/cpufreq/interactive/target_loads "50 510000:55 1020000:65"
     write /sys/devices/system/cpu/cpufreq/interactive/timer_rate 10000
     write /sys/devices/system/cpu/cpufreq/interactive/min_sample_time 50000
-    write /sys/module/input_cfboost/parameters/boost_time 240
-    write /sys/module/input_cfboost/parameters/boost_freq 1224000
-    # Avoid starting every UI burst at 240 MHz. GR3D still gates when idle.
-    write /sys/devices/platform/host1x/gr3d/devfreq/gr3d/min_freq 396000000
+    write /sys/module/input_cfboost/parameters/boost_time 120
+    write /sys/module/input_cfboost/parameters/boost_freq 1020000
 
     # pisces: the Bluetooth APK is installed by the OTA on top of existing
     # data, so the default-permissions XML is not applied on upgrade and PBAP
