@@ -39,6 +39,7 @@ git -C system/sepolicy apply "$PWD/device/xiaomi/pisces/patches-18.1/system-sepo
 git -C frameworks/native apply "$PWD/device/xiaomi/pisces/patches-18.1/frameworks-native.patch"
 git -C external/swiftshader apply "$PWD/device/xiaomi/pisces/patches-18.1/swiftshader.patch"
 git -C frameworks/base apply "$PWD/device/xiaomi/pisces/patches-18.1/frameworks-base.patch"
+git -C frameworks/opt/net/wifi apply "$PWD/device/xiaomi/pisces/patches-18.1/wifi-sleep-reconnect.patch"
 git -C frameworks/av apply "$PWD/device/xiaomi/pisces/patches-18.1/frameworks-av.patch"
 git -C frameworks/libs/systemui apply "$PWD/device/xiaomi/pisces/patches-18.1/frameworks-libs-systemui.patch"
 git -C build/make apply "$PWD/device/xiaomi/pisces/patches-18.1/build-make.patch"

@@ -1,0 +1,32 @@
+diff --git a/service/java/com/android/server/wifi/WifiConnectivityManager.java b/service/java/com/android/server/wifi/WifiConnectivityManager.java
+index 6413f9711..6e99c6ba2 100644
+--- a/service/java/com/android/server/wifi/WifiConnectivityManager.java
++++ b/service/java/com/android/server/wifi/WifiConnectivityManager.java
+@@ -1250,8 +1250,10 @@ public class WifiConnectivityManager {
+     private void periodicScanTimerHandler() {
+         localLog("periodicScanTimerHandler");
+
+-        // Schedule the next timer and start a single scan if screen is on.
+-        if (mScreenOn) {
++        // A disconnected device without PNO also needs the backoff timer in sleep.
++        if (mScreenOn || (mWifiEnabled && mAutoJoinEnabled
++                && mWifiState == WIFI_STATE_DISCONNECTED
++                && !mContext.getResources().getBoolean(R.bool.config_wifi_background_scan_support))) {
+             startPeriodicSingleScan();
+         }
+     }
+@@ -1395,6 +1397,14 @@ public class WifiConnectivityManager {
+             return;
+         }
+
++        // Match WificondScannerImpl's capability check. Without PNO, use the
++        // normal disconnected scan schedule until we reconnect or stop scanning.
++        if (!mContext.getResources().getBoolean(R.bool.config_wifi_background_scan_support)) {
++            localLog("No hardware PNO, using disconnected scan schedule");
++            startPeriodicScan(SCAN_ON_SCHEDULE);
++            return;
++        }
++
+         pnoSettings.networkList = new PnoSettings.PnoNetwork[listSize];
+         pnoSettings.networkList = pnoNetworkList.toArray(pnoSettings.networkList);
+         pnoSettings.min6GHzRssi = mScoringParams.getEntryRssi(ScanResult.BAND_6_GHZ_START_FREQ_MHZ);
