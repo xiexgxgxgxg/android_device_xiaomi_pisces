@@ -93,18 +93,15 @@ back to display rotation if no orientation event has arrived.
 
 ## Storage
 
-The system image needs a 4096 MiB APP partition. The 16 GB converter accepts
-two 640 MiB APP layouts with the original p1 through p23 boundaries. The
-28-entry layout has separate UDA and STO partitions. The 27-entry layout
-already has a single 13044 MiB UDA. Either can migrate directly. The paired
-restore ZIP recreates the input layout, including its original GPT identifiers.
-Both directions erase system, cache, data and internal storage. Neither
-restores files. Do not use an installer from a different handset.
-Back up the GPT and all partitions off-device and verify hashes first.
-The tools directory contains an offline GPT converter and a Python 3 generator
-for a pair of device-bound TWRP installers. Run make_layout_zips.py with the
-original sgdisk backup, recovery serial and an empty output directory. The
-ZIP filenames include the serial. Charge to at least 50 percent. Never share
-the resulting personal ZIPs or any raw images. Install from /tmp or USB OTG
-and reboot into recovery manually to check the new layout before installing
-a ROM. Reapplying a ZIP to its target layout does nothing, including formatting.
+The ROM requires a 4096 MiB APP partition. Build portable recovery ZIPs with
+`python3 tools/layout/build.py "$ANDROID_BUILD_TOP" /tmp/pisces-zips` in this
+device tree. See [the storage guide](tools/layout/README.md) for supported
+layouts, validation, and backup requirements. These installers use the device's
+own GPT. They require no serial number or donor image.
+
+Run the check-only ZIP first. A READY result means no partitioning is needed.
+Expansion and factory restoration erase the systems, cache, user data and
+internal storage. Factory restoration recreates separate UDA and STO partitions.
+It does not restore files, MIUI or a previously merged layout. The older
+`tools/make_layout_zips.py` generated private installers with different rollback
+semantics. Do not distribute those packages.

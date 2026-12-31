@@ -1,0 +1,160 @@
+#!/sbin/sh
+# Only the generated expand and restore packages include the write stage.
+set -eu
+umask 077
+export PATH=/sbin:/system/bin
+operation=@OP@
+mode=$1
+out=$2
+zip=$3
+say() { printf 'ui_print %s\nui_print\n' "$*" >>"/proc/self/fd/$out"; }
+fail() { say "STOP - $*"; exit 1; }
+[ "$(getprop ro.product.device)" = pisces ] || fail "Mi 3 TD (pisces) required"
+[ -n "$(getprop ro.twrp.version)" ] || fail "TWRP required"
+for tool in toybox cmp sha256sum unzip stat grep cut readlink; do
+    command -v "$tool" >/dev/null || fail "missing $tool"
+done
+case "$mode" in
+    rehearse)
+        disk=/tmp/pisces-simulation.img
+        [ -f "$disk" ] && [ ! -L "$disk" ] || fail "simulation image required"
+        sectors=$(stat -c %s "$disk" | awk '{printf "%.0f", $1/512}')
+        prefix=/tmp/pisces-simulation
+        ;;
+    2|3)
+        disk=/dev/block/mmcblk0
+        [ -b "$disk" ] && [ ! -L "$disk" ] || fail "unexpected eMMC device"
+        [ "$(cat /sys/class/block/mmcblk0/queue/logical_block_size)" = 512 ] || fail "sector size"
+        sectors=$(cat /sys/class/block/mmcblk0/size)
+        prefix=/tmp/pisces-before
+        ;;
+    *) fail "invalid interface" ;;
+esac
+[ "$sectors" -ge 24000000 ] && [ "$sectors" -le 134217728 ] || fail "unsupported capacity"
+work=$(mktemp -d /tmp/pisces-layout.XXXXXX)
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+unzip -p "$zip" plan >plan || fail "cannot extract planner"
+[ "$(sha256sum plan | cut -d' ' -f1)" = "@DIGEST@" ] || fail "damaged planner"
+chmod 700 plan
+snapshot() {
+    toybox dd if="$disk" of="$1" bs=512 skip=1 count=8 status=none
+    toybox dd if="$disk" bs=512 skip=$((sectors-33)) count=33 status=none >>"$1"
+    [ "$(stat -c %s "$1")" = 20992 ] || fail "short read"
+}
+check_kernel() {
+    [ "$mode" != rehearse ] || return 0
+    while read -r n start psize name; do
+        p=/sys/class/block/mmcblk0p$n
+        [ "$(cat "$p/start")" = "$start" ] && [ "$(cat "$p/size")" = "$psize" ] &&
+            grep -qx "PARTNAME=$name" "$p/uevent" || fail "kernel p$n mismatch, reboot TWRP"
+        case "$name" in
+            APP|AP1|CAC|UDA|LNX|STO)
+                [ "$(readlink -f /dev/block/platform/sdhci-tegra.3/by-name/"$name")" = "/dev/block/mmcblk0p$n" ] || fail "wrong $name link"
+                ;;
+        esac
+    done <"$1"
+    if ! grep -q '^28 ' "$1"; then
+        [ ! -e /sys/class/block/mmcblk0p28 ] || fail "stale STO"
+    fi
+}
+snapshot current
+./plan "$operation" "$sectors" >result 2>reason || fail "$(cat reason)"
+read -r state secondary size action <result
+check_kernel before.parts
+say "Mi 3 TD - $state - APP $size MiB"
+if [ "$state" = OTHER_LARGE ]; then fail "nonstandard large APP, review manually"; fi
+backup=$prefix-$state-$(sha256sum current | cut -c1-16).gpt
+if [ -e "$backup" ] || [ -L "$backup" ]; then
+    [ -f "$backup" ] && [ ! -L "$backup" ] && cmp current "$backup" || fail "invalid existing backup"
+else
+    cp current "$backup" && cmp current "$backup" || fail "backup error"
+fi
+say "GPT snapshot saved in $backup - copy off-device before reboot."
+if [ "$operation" = check ]; then
+    if [ "$state" = READY ]; then
+        say "4 GiB layout ready. No repartition needed."
+    else
+        say "Direct migration supported. Expansion will wipe all user data."
+    fi
+    say "CHECK ONLY - no partition writes or formatting."
+    exit 0
+fi
+# WRITE STAGE
+if [ "$action" = SAME ]; then
+    say "Already at target layout. No writes or formatting."
+    exit 0
+fi
+[ "$action" = CHANGE ] || fail "bad plan"
+check_power() {
+    supply=/sys/class/power_supply
+    bat=$supply/max170xx_battery
+    level=$(cat "$bat/capacity") || fail "cannot read battery"
+    [ "$level" -ge 50 ] && [ "$level" -le 100 ] && return 0
+    [ "$(getprop pisces.layout.powered)" = 1 ] || fail "charge to 50%"
+    temp=$(cat "$bat/temp") || fail "cannot read temperature"
+    [ "$level" -ge 12 ] && [ "$level" -lt 50 ] &&
+        [ "$(cat "$supply/usb/online")" = 1 ] &&
+        [ "$(cat "$bat/present")" = 1 ] && [ "$(cat "$bat/health")" = Good ] &&
+        [ "$(cat "$bat/status")" = Charging ] && [ "$(cat "$bat/current_avg")" -gt 0 ] &&
+        [ "$temp" -ge 50 ] && [ "$temp" -le 420 ] &&
+        [ "$(cat "$bat/voltage_now")" -ge 3700000 ] &&
+        [ "$(cat "$bat/voltage_avg")" -ge 3750000 ] || fail "unstable power, charge to 50%"
+    say "USB power and charging checked at $level%."
+}
+unmount_all() {
+    for m in /sdcard /storage/emulated /system_root /system /cache /data; do umount "$m" 2>/dev/null || true; done
+    sync
+    [ -z "$(grep mmcblk0 /proc/mounts)" ] || fail "unmount partitions and install from /tmp or OTG"
+}
+if [ "$mode" != rehearse ]; then
+    for tool in blockdev e2fsck mke2fs sgdisk sync; do
+        command -v "$tool" >/dev/null || fail "missing $tool"
+    done
+    check_power
+    say "WARNING - $operation erases both systems, cache, data and internal storage."
+    say "Keep power connected. Do not reboot during the update."
+    sleep 5
+    unmount_all
+    blockdev --rereadpt "$disk" || fail "disk busy, try /tmp or OTG"
+    sleep 2
+    check_kernel before.parts
+    check_power
+fi
+snapshot again
+cmp current again || fail "GPT changed"
+say "Verifying backup GPT before updating primary"
+toybox dd if=newt of="$disk" bs=512 skip=5 seek=$((secondary+5)) count=2 conv=notrunc,fsync status=none
+toybox dd if=newb of="$disk" bs=512 seek=$((sectors-1)) count=1 conv=notrunc,fsync status=none
+snapshot again
+toybox dd if=current of=mid bs=512 count=8 status=none
+toybox dd if=expected bs=512 skip=8 count=33 status=none >>mid
+cmp again mid || fail "secondary GPT readback"
+toybox dd if=newh of="$disk" bs=512 skip=6 seek=7 count=2 conv=notrunc,fsync status=none
+toybox dd if=newh of="$disk" bs=512 seek=1 count=1 conv=notrunc,fsync status=none
+sync
+snapshot again
+cmp again expected || fail "final GPT readback"
+if [ "$mode" = rehearse ]; then say "REHEARSAL OK"; exit 0; fi
+sgdisk --verify "$disk" >verify.log 2>&1 && grep -q 'No problems found' verify.log || fail "GPT validation failed"
+blockdev --rereadpt "$disk" || fail "reboot TWRP and verify before manual format"
+sleep 2
+check_kernel after.parts
+unmount_all
+format_partition() {
+    dev=/dev/block/mmcblk0p$1
+    [ -b "$dev" ] && [ ! -L "$dev" ] || fail "bad block device"
+    [ -z "$(grep mmcblk0 /proc/mounts)" ] || fail "partition remounted"
+    say "Creating ext4 on $2 (p$1)"
+    mke2fs -F -t ext4 -b 4096 -E nodiscard -L "$2" "$dev" >"mkfs-$1.log" 2>&1 || fail "mkfs p$1 failed"
+    sync
+    e2fsck -fn "$dev" >"fsck-$1.log" 2>&1 || fail "fsck p$1 failed"
+}
+format_partition 24 system
+format_partition 26 cache
+format_partition 27 userdata
+if [ "$operation" = restore ]; then
+    format_partition 25 system1
+    if grep -q '^28 ' after.parts; then format_partition 28 storage; fi
+fi
+say "DONE - reboot to TWRP manually. Backup in /tmp is lost on reboot."
