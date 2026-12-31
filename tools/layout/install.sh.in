@@ -107,11 +107,24 @@ unmount_all() {
     sync
     [ -z "$(grep mmcblk0 /proc/mounts)" ] || fail "unmount partitions and install from /tmp or OTG"
 }
+# TWRP binds /sdcard and exports MTP before Android creates user 0.
+# Exercise the recovery's mke2fs -d on a RAM file before any GPT writes.
+make_userdata() {
+    mke2fs -F -t ext4 -b 4096 -E nodiscard -L userdata -d seed "$@"
+}
+prepare_userdata() {
+    mkdir -p seed/media/0
+    chown 1023:1023 seed/media seed/media/0
+    chmod 0770 seed/media seed/media/0
+    make_userdata probe.img 4096 >probe.log 2>&1 || fail "TWRP must support mke2fs -d"
+    rm -f probe.img
+}
 if [ "$mode" != rehearse ]; then
-    for tool in blockdev e2fsck mke2fs sgdisk sync; do
+    for tool in blockdev e2fsck mke2fs sgdisk sync mkdir chown chmod; do
         command -v "$tool" >/dev/null || fail "missing $tool"
     done
     check_power
+    prepare_userdata
     say "WARNING - $operation erases both systems, cache, data and internal storage."
     say "Keep power connected. Do not reboot during the update."
     sleep 5
@@ -146,7 +159,11 @@ format_partition() {
     [ -b "$dev" ] && [ ! -L "$dev" ] || fail "bad block device"
     [ -z "$(grep mmcblk0 /proc/mounts)" ] || fail "partition remounted"
     say "Creating ext4 on $2 (p$1)"
-    mke2fs -F -t ext4 -b 4096 -E nodiscard -L "$2" "$dev" >"mkfs-$1.log" 2>&1 || fail "mkfs p$1 failed"
+    if [ "$1" = 27 ]; then
+        make_userdata "$dev"
+    else
+        mke2fs -F -t ext4 -b 4096 -E nodiscard -L "$2" "$dev"
+    fi >"mkfs-$1.log" 2>&1 || fail "mkfs p$1 failed"
     sync
     e2fsck -fn "$dev" >"fsck-$1.log" 2>&1 || fail "fsck p$1 failed"
 }

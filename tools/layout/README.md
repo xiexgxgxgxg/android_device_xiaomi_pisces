@@ -35,6 +35,12 @@ snapshots. Only the two WIPE installers contain a block-device write stage.
    a ROM or the other ZIP. After DONE, reboot to recovery manually, check
    the layout and filesystems, then install the desired ROM separately.
 
+Both WIPE packages seed the new userdata filesystem with media/0 owned by
+media_rw (1023:1023, mode 0770). This lets TWRP bind /sdcard and export
+internal storage over MTP after the recovery reboot, before Android's first
+boot. The installer tests mke2fs directory import in RAM before writing
+the partition table. It does not modify an existing target filesystem.
+
 The preflight requires matching CRCs, GPT copies, identifiers, partition
 types, names, protected p1–p23 boundaries, and kernel start/size information.
 Only the standard split layout and contiguous merged layouts with recognizable
@@ -57,4 +63,6 @@ On a 16 GB Mi 3 TD with TWRP 3.7.0_9-1 the merged layout was restored to
 28 factory partitions, then expanded to 4 GiB. Both steps were checked
 after rebooting recovery against the original layout references. The
 primary and backup GPTs and the formatted filesystems passed validation.
-The 64 GB geometry has only been tested with synthetic snapshots.
+A second restore and expansion cycle verified the mounts and a 4 MiB
+MTP round trip after each recovery reboot. The 64 GB geometry has only
+been tested with synthetic snapshots.
