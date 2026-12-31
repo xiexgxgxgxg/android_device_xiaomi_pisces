@@ -13,7 +13,6 @@ partition_digest() { sha256sum "$1" | cut -d' ' -f1; }
 [ -n "$(getprop ro.twrp.version)" ] || fail "TWRP required"
 [ "$(cat /sys/class/block/mmcblk0/size)" = 30777344 ] || fail "wrong disk size"
 [ "$(cat /sys/class/block/mmcblk0/queue/logical_block_size)" = 512 ] || fail "sector size"
-[ "$(cat /sys/class/power_supply/max170xx_battery/capacity)" -ge 50 ] || fail "charge to 50%"
 for tool in toybox cmp base64 sha256sum blockdev e2fsck mke2fs sgdisk sync; do
     command -v "$tool" >/dev/null || fail "missing $tool"
 done
@@ -22,7 +21,8 @@ cd "$work"
 say "pisces @TITLE@ - wipes both systems, cache, data and internal storage"
 case "$mode" in
     rehearse) disk=/tmp/pisces-simulation.img; [ -f "$disk" ] && [ ! -L "$disk" ] || exit 1 ;;
-    2|3) disk=/dev/block/mmcblk0; [ -b "$disk" ] || exit 1 ;;
+    2|3) disk=/dev/block/mmcblk0; [ -b "$disk" ] || exit 1
+         [ "$(cat /sys/class/power_supply/max170xx_battery/capacity)" -ge 50 ] || fail "charge to 50%" ;;
     *) fail "invalid interface" ;;
 esac
 snapshot() {
@@ -66,6 +66,8 @@ toybox dd if=newh of="$disk" bs=512 seek=1 count=1 conv=notrunc,fsync status=non
 sync
 snapshot
 cmp primary newh && cmp secondary newt || fail "GPT readback"
+# This recovery's 32-bit sgdisk misreports large regular file sizes.
+# Check sparse rehearsal images with host sgdisk, real block devices here.
 if [ "$mode" = rehearse ]; then say "REHEARSAL OK"; exit 0; fi
 sgdisk --verify "$disk" >verify.log 2>&1
 grep -q 'No problems found' verify.log || fail "GPT validation failed"
