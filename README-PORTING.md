@@ -1,5 +1,7 @@
 # pisces → LineageOS 16.0 迁移清单
 
+> 本文是 Android 9 移植时的历史清单。当前 Android 11 的构建和安装说明见 [README.md](README.md)。
+
 底座：本仓库 `cm-12.1`（Android 5.1）设备树。
 目标：LineageOS 16.0（Android 9）+ 3.4.113 内核
 （`android_kernel_xiaomi_pisces` 分支 `lineage-16.0-113`）。
